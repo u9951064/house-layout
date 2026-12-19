@@ -36,6 +36,8 @@ test.after(async () => {
   server?.close();
 });
 const ev = (fn, arg) => page.evaluate(fn, arg);
+// 建置版（TEST_ROOT=dist）沒有原始碼模組，需要 import("/src/…") 的測試只在原始碼版執行
+const SRC_ONLY = { skip: !!process.env.TEST_ROOT };
 /** 加入物件並覆寫屬性（cab 參數深度合併） */
 const add = (type, o, cab) =>
   ev(
@@ -56,7 +58,7 @@ const showElev = async () => {
   await page.click('.ev-face[data-k="0:1"]');
 };
 
-test("元件庫有冷氣室外機、滾筒洗衣機（含平面圖示與預設尺寸）", async () => {
+test("元件庫有冷氣室外機、滾筒洗衣機（含平面圖示與預設尺寸）", SRC_ONLY, async () => {
   const r = await ev(() => {
     const D = window.__fp.DEFAULTS;
     return {
@@ -102,7 +104,7 @@ test("造型牆板圓角：立面畫出圓弧，燈條畫成點鏈線", async ()
   assert.equal(r.led, 3);
 });
 
-test("櫃體轉角圓角：平面外框為圓角路徑", async () => {
+test("櫃體轉角圓角：平面外框為圓角路徑", SRC_ONLY, async () => {
   const id = await add(
     "cabTV",
     { x: 100, y: 400, w: 200, d: 35, rot: 0 },
@@ -121,7 +123,7 @@ test("櫃體轉角圓角：平面外框為圓角路徑", async () => {
   );
 });
 
-test("局部天花：降板區的嵌燈貼齊降板天花，主天花區貼齊主天花", async () => {
+test("局部天花：降板區的嵌燈貼齊降板天花，主天花區貼齊主天花", SRC_ONLY, async () => {
   const r = await ev(async () => {
     const fp = window.__fp,
       H = await import("/src/ext/heights.js");
@@ -138,6 +140,8 @@ test("局部天花：降板區的嵌燈貼齊降板天花，主天花區貼齊�
 });
 
 test("3D：圓角板件、燈條標記與夜間模式面光源", async () => {
+  // 自備一個有燈條（櫃底）的圓角櫃，不依賴前面的測試
+  await add("cabTV", { x: 100, y: 600, w: 160, d: 35, rot: 0 }, { rFL: 5, lightStrip: true, lightPos: "bottom" });
   await page.click('[data-view="3d"]');
   await page.waitForFunction(() => window.__fp3d && window.__fp3d.meshCount() > 0, null, { timeout: 30000 });
   const n = await ev(() => {
@@ -158,7 +162,7 @@ test("3D：圓角板件、燈條標記與夜間模式面光源", async () => {
   await page.locator("#v3Night").uncheck();
 });
 
-test("3D 漫遊時方向鍵、R 不會移動或旋轉選取的物件；回到平面仍可微調", async () => {
+test("3D 漫遊時方向鍵、R 不會移動或旋轉選取的物件；回到平面仍可微調", SRC_ONLY, async () => {
   const id = await add("cabWall", { x: 300, y: 300, w: 80, d: 35, rot: 0 });
   await ev(id => {
     window.__fp.state.sel = id;
@@ -199,7 +203,7 @@ test("開關面板預設橫式：立面面板 12×7、按鍵左右並排", async
   assert.equal(rects.filter(([w, h]) => w < 6 && h === 4).length, 2, JSON.stringify(rects));
 });
 
-test("下崁水槽：檯面依水槽開孔（3D 檯面為有孔的擠出幾何）", async () => {
+test("下崁水槽：檯面依水槽開孔（3D 檯面為有孔的擠出幾何）", SRC_ONLY, async () => {
   await page.click('[data-view="plan"]');
   const base = await add("cabBase", { x: 100, y: 500, w: 160, d: 60, rot: 0 });
   await add("kitchenSink", { x: 140, y: 505, w: 60, d: 45, rot: 0, under: true, faucet: "R", drinkTap: true });
