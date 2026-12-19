@@ -6,6 +6,7 @@ import { DEFAULTS } from "../shapes/library.js";
 import { EXT } from "../ext/registry.js";
 import { itemElev, itemH, spec } from "../ext/heights.js";
 import { layerOf } from "../ext/plans.js";
+import { WALLFIN_TYPES } from "../arch/helpers.js";
 import { getMat, svgPattern } from "../materials/index.js";
 import { endWalls, faceInfo, faceKey, opRange, project } from "./walls.js";
 
@@ -133,7 +134,10 @@ export function itemsInFront(F, depth = 70) {
     const mirror = lx.x * F.r.x + lx.y * F.r.y < 0 !== !!it.flip;
     out.push({ it, smin, smax, dmin, dmax, fn, mirror });
   }
-  return out.sort((p, q) => q.dmin - p.dmin);
+  // 牆面造型（造型牆板、文化石、壁紙、腰板、鏡面牆）貼在牆上，永遠先畫在最底層，
+  // 避免把前方的電視櫃、電視、層板蓋掉；其餘依離牆距離排序
+  const fin = x => (WALLFIN_TYPES.includes(x.it.type) ? 1 : 0);
+  return out.sort((p, q) => fin(q) - fin(p) || q.dmin - p.dmin);
 }
 
 /**
