@@ -361,6 +361,20 @@ function leaf(THREE, parent, w, h, t, style, m, gopt = {}) {
     box(THREE, g, 0, h - fr, 0, w, fr, t, m);
     const glass = gopt.glass || basic(THREE, "#cfe3ee", { transparent: true, opacity: 0.35, roughness: 0.05 });
     box(THREE, g, fr, fr + 10, t / 2 - 0.3, w - 2 * fr, h - 2 * fr - 10, 0.6, glass).castShadow = false;
+  } else if (style === "glass2") {
+    // 鋁框玻璃門：細框＋把手高度的中橫料，上下兩片玻璃
+    const fr = gopt.fr || 5,
+      bot = 10,
+      mid = h * 0.47,
+      mh = 8;
+    box(THREE, g, 0, 0, 0, fr, h, t, m);
+    box(THREE, g, w - fr, 0, 0, fr, h, t, m);
+    box(THREE, g, 0, 0, 0, w, bot, t, m);
+    box(THREE, g, 0, h - fr, 0, w, fr, t, m);
+    box(THREE, g, 0, mid - mh / 2, 0, w, mh, t, m);
+    const glass = gopt.glass || basic(THREE, "#cfe3ee", { transparent: true, opacity: 0.3, roughness: 0.05 });
+    box(THREE, g, fr, bot, t / 2 - 0.3, w - 2 * fr, mid - mh / 2 - bot, 0.6, glass).castShadow = false;
+    box(THREE, g, fr, mid + mh / 2, t / 2 - 0.3, w - 2 * fr, h - fr - mid - mh / 2, 0.6, glass).castShadow = false;
   } else if (style === "louver") {
     box(THREE, g, 0, 0, 0, 8, h, t, m);
     box(THREE, g, w - 8, 0, 0, 8, h, t, m);

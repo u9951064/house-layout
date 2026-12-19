@@ -1,5 +1,6 @@
 // 櫃體 3D：由 cabParts 板件組成；支援開關狀態（門扇繞鉸鏈旋轉、抽屜拉出、拉門滑開、上掀門翻起）
 import { getMat } from "../materials/index.js";
+import { state } from "../core/store.js";
 import { itemElev } from "../ext/heights.js";
 import { cabHandles, cabLayout, cabParts, cabRadii } from "./model.js";
 import { bottomAt, outline, topAt } from "../shapes/roundrect.js";
@@ -64,31 +65,89 @@ function clipConvex(subject, clip) {
   return out;
 }
 /**
- * 轉角圓角的板件幾何：板件平面矩形與櫃體圓角外形取交集後垂直擠出（中心在原點，與方塊相同）。
- * 完全在外形內 → null（用一般方塊）；完全在外形外 → "skip"
+ * 下崁水槽在這個櫃體局部座標（x∈[0,w]、z∈[0,d]）的開孔矩形 [x0, z0, x1, z1]（槽口內縮 3 cm）
  */
-function roundedPartGeo(THREE, p, rr, w, d) {
+function sinkHoles(it) {
+  const out = [],
+    a = ((it.rot || 0) * Math.PI) / 180,
+    cx = it.x + it.w / 2,
+    cz = it.y + it.d / 2;
+  const toLocal = (X, Z) => {
+    const dx = X - cx,
+      dz = Z - cz;
+    let lx = dx * Math.cos(a) + dz * Math.sin(a) + it.w / 2;
+    const lz = -dx * Math.sin(a) + dz * Math.cos(a) + it.d / 2;
+    if (it.flip) lx = it.w - lx;
+    return [lx, lz];
+  };
+  for (const s of state.items) {
+    if (s.type !== "kitchenSink" || !s.under) continue;
+    const b = ((s.rot || 0) * Math.PI) / 180,
+      scx = s.x + s.w / 2,
+      scz = s.y + s.d / 2;
+    const pts = [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ].map(([u, v]) => {
+      const ox = (u * s.w) / 2,
+        oz = (v * s.d) / 2;
+      return toLocal(scx + ox * Math.cos(b) - oz * Math.sin(b), scz + ox * Math.sin(b) + oz * Math.cos(b));
+    });
+    const xs = pts.map(q => q[0]),
+      zs = pts.map(q => q[1]);
+    const r = [Math.min(...xs) + 3, Math.min(...zs) + 3, Math.max(...xs) - 3, Math.max(...zs) - 3];
+    if (r[2] > 0 && r[0] < it.w && r[3] > 0 && r[1] < it.d && r[2] - r[0] > 2 && r[3] - r[1] > 2) out.push(r);
+  }
+  return out;
+}
+/**
+ * 板件幾何：平面矩形與櫃體圓角外形取交集，並挖出開孔（檯面的下崁水槽），再垂直擠出（中心在原點，與方塊相同）。
+ * 不需要特別處理 → null（用一般方塊）；完全在外形外 → "skip"
+ */
+function partGeo(THREE, p, rr, w, d, holes = []) {
+  const xs = [p.x, p.x + p.sx],
+    zs = [p.z, p.z + p.sz];
+  const hs = holes
+    .map(([x0, z0, x1, z1]) => [
+      Math.max(x0, xs[0] + 0.5),
+      Math.max(z0, zs[0] + 0.5),
+      Math.min(x1, xs[1] - 0.5),
+      Math.min(z1, zs[1] - 0.5),
+    ])
+    .filter(([x0, z0, x1, z1]) => x1 - x0 > 1 && z1 - z0 > 1);
   const inside = (x, z) => {
     const v = d - z;
     return v >= bottomAt(rr, w, d, x) - 1e-6 && v <= topAt(rr, w, d, x) + 1e-6;
   };
-  const xs = [p.x, p.x + p.sx],
-    zs = [p.z, p.z + p.sz];
-  if (xs.every(x => zs.every(z => inside(x, z)))) return null;
+  const allIn = !rr || xs.every(x => zs.every(z => inside(x, z)));
+  if (allIn && !hs.length) return null;
   const rect = [
     [xs[0], zs[0]],
     [xs[1], zs[0]],
     [xs[1], zs[1]],
     [xs[0], zs[1]],
   ];
-  const poly = clipConvex(
-    rect,
-    outline(rr, w, d, 16).map(([x, v]) => [x, d - v]),
-  );
+  const poly = allIn
+    ? rect
+    : clipConvex(
+        rect,
+        outline(rr, w, d, 16).map(([x, v]) => [x, d - v]),
+      );
   if (poly.length < 3) return "skip";
   const cx = p.x + p.sx / 2,
     cz = p.z + p.sz / 2;
   const shape = new THREE.Shape(poly.map(([x, z]) => new THREE.Vector2(x - cx, z - cz)));
+  for (const [x0, z0, x1, z1] of hs)
+    shape.holes.push(
+      new THREE.Path([
+        new THREE.Vector2(x0 - cx, z0 - cz),
+        new THREE.Vector2(x0 - cx, z1 - cz),
+        new THREE.Vector2(x1 - cx, z1 - cz),
+        new THREE.Vector2(x1 - cx, z0 - cz),
+      ]),
+    );
   const geo = new THREE.ExtrudeGeometry(shape, { depth: p.sy, bevelEnabled: false });
   // 形狀在 x–z 平面，沿 y 擠出：(x, s, e) → (x, −e, s)，再把高度置中
   geo.rotateX(Math.PI / 2);
@@ -115,8 +174,10 @@ export function buildCab3D(it, ctx) {
     return m;
   };
   const rr = cabRadii(it);
+  const holes = it.cab && it.cab.top ? sinkHoles(it) : [];
   const mesh = (p, mat) => {
-    const rg = rr ? roundedPartGeo(THREE, p, rr, it.w, it.d) : null;
+    const ph = p.role === "countertop" ? holes : [];
+    const rg = rr || ph.length ? partGeo(THREE, p, rr, it.w, it.d, ph) : null;
     if (rg === "skip") return null;
     const m = new THREE.Mesh(rg || cmBox(THREE, p.sx, p.sy, p.sz), mat);
     m.castShadow = true;

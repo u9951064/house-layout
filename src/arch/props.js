@@ -111,6 +111,44 @@ function bindLed(api, it) {
     };
   }
 }
+/** 嵌入式水槽：安裝方式、龍頭位置、廚下式飲水機龍頭 */
+const sinkProps = {
+  html: it =>
+    `<b class="arch-h">${t("水槽")}</b>` +
+    row(
+      t("安裝方式"),
+      sel("aSinkMount", it.under ? "under" : "top", [
+        ["top", t("上崁（檯面上可見槽邊）")],
+        ["under", t("下崁（檯面開孔）")],
+      ]),
+    ) +
+    row(
+      t("龍頭位置"),
+      sel("aFaucet", it.faucet || "C", [
+        ["L", t("左角")],
+        ["C", t("中間")],
+        ["R", t("右角")],
+      ]),
+    ) +
+    row(
+      t("廚下式飲水機龍頭"),
+      `<input id="aDrink" type="checkbox" ${it.drinkTap ? "checked" : ""}> <span class="muted">${t("放在另一側角落")}</span>`,
+    ),
+  bind(it, api) {
+    const set = (id, fn) => {
+      const e = api.$(id);
+      if (e)
+        e.onchange = () => {
+          fn(e);
+          api.commit();
+          api.rerender();
+        };
+    };
+    set("aSinkMount", e => (e.value === "under" ? (it.under = true) : delete it.under));
+    set("aFaucet", e => (it.faucet = e.value));
+    set("aDrink", e => (e.checked ? (it.drinkTap = true) : delete it.drinkTap));
+  },
+};
 const wallFinProps = {
   html: it =>
     `<b class="arch-h">${t("牆面裝修")}</b>` +
@@ -175,6 +213,7 @@ export const LEAF_LABELS = () => ({
   flat: t("平板門"),
   panel: t("線板門"),
   glass: t("玻璃門"),
+  glass2: t("鋁框玻璃門（中橫料）"),
   groove: t("溝縫門"),
   louver: t("百葉門"),
   accordion: t("風琴門"),
@@ -218,6 +257,7 @@ export function registerProps(EXT) {
   for (const k of FLOOR_TYPES) EXT.props[k] = floorProps;
   for (const k of CEIL_TYPES) EXT.props[k] = ceilProps;
   for (const k of WALLFIN_TYPES) EXT.props[k] = wallFinProps;
+  EXT.props.kitchenSink = sinkProps;
   for (const k of CURTAIN_TYPES) EXT.props[k] = curtainProps;
   EXT.propsAny.push(doorProps);
 }

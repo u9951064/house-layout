@@ -181,8 +181,8 @@ test("3D 漫遊時方向鍵、R 不會移動或旋轉選取的物件；回到平
   assert.ok(it.x > 300, "x " + it.x);
 });
 
-test("開關面板可設為橫式：立面面板 12×7、按鍵左右並排", async () => {
-  const id = await add("sw2", { x: 100, y: 10, w: 16, d: 10, rot: 0, elev: 120, orient: "h" });
+test("開關面板預設橫式：立面面板 12×7、按鍵左右並排", async () => {
+  const id = await add("sw2", { x: 100, y: 10, w: 16, d: 10, rot: 0, elev: 120 });
   await showElev();
   const rects = await ev(
     id =>
@@ -197,6 +197,41 @@ test("開關面板可設為橫式：立面面板 12×7、按鍵左右並排", as
     JSON.stringify(rects),
   );
   assert.equal(rects.filter(([w, h]) => w < 6 && h === 4).length, 2, JSON.stringify(rects));
+});
+
+test("下崁水槽：檯面依水槽開孔（3D 檯面為有孔的擠出幾何）", async () => {
+  await page.click('[data-view="plan"]');
+  const base = await add("cabBase", { x: 100, y: 500, w: 160, d: 60, rot: 0 });
+  await add("kitchenSink", { x: 140, y: 505, w: 60, d: 45, rot: 0, under: true, faucet: "R", drinkTap: true });
+  const r = await ev(async id => {
+    const { buildCab3D } = await import("/src/cabinet/build3d.js");
+    const THREE = await import("three");
+    const it = window.__fp.state.items.find(i => i.id === id);
+    const g = buildCab3D(it, { THREE, mat: () => new THREE.MeshStandardMaterial() });
+    const types = [];
+    g.traverse(o => o.isMesh && types.push(o.geometry.type));
+    return types.filter(t => t === "ExtrudeGeometry").length;
+  }, base);
+  assert.equal(r, 1);
+});
+
+test("門開口可用鋁框玻璃門（中橫料）：立面畫上下兩片玻璃", async () => {
+  const n = await ev(async () => {
+    const B = window.__fp.base;
+    const w = B.walls.findIndex(w => (w[5] || []).some(o => o[2] === "door"));
+    const op = B.walls[w][5].find(o => o[2] === "door");
+    op[3] = { ...(op[3] || {}), leafStyle: "glass2", leafMat: "metal-alu-black" };
+    return w;
+  });
+  await page.click('[data-view="elev"]');
+  await page.waitForSelector("#evSvg #evDraw .ev-floor", { state: "attached" });
+  const faces = await ev(() => [...document.querySelectorAll(".ev-face")].map(e => e.dataset.k));
+  let found = 0;
+  for (const k of faces.filter(k => k.startsWith(n + ":"))) {
+    await page.click(`.ev-face[data-k="${k}"]`);
+    found = Math.max(found, await ev(() => document.querySelectorAll("#evDraw .ev-glass").length));
+  }
+  assert.ok(found >= 2, "glass panes " + found);
 });
 
 test("沒有頁面錯誤", () => {

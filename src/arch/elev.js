@@ -167,6 +167,11 @@ function door(g, it, ctx) {
       ])
         rect(g, x + lw * 0.15, -(y + h) + h * (1 - a - b), lw * 0.7, h * b, "none", { "stroke-width": 0.5 });
     if (st === "glass") rect(g, x + 8, -(y + h) + 8, lw - 16, h - 26, "#dbeafe", { opacity: 0.8 });
+    if (st === "glass2") {
+      const mid = h * 0.47;
+      rect(g, x + 5, -(y + h) + 5, lw - 10, h - 5 - mid - 4, "#dbeafe", { opacity: 0.8 });
+      rect(g, x + 5, -(y + mid) + 4, lw - 10, mid - 4 - 10, "#dbeafe", { opacity: 0.8 });
+    }
     if (st === "groove")
       for (let k = 1; k < 5; k++)
         line(g, x + 2, -(y + h) + (h * k) / 5, x + lw - 2, -(y + h) + (h * k) / 5, { "stroke-width": 0.4 });

@@ -33,7 +33,7 @@ export function wallNormal(w) {
 }
 
 const WIN_STYLES = ["slide2", "slide3", "casement", "fixed", "awning", "bay"];
-const LEAF_STYLES = ["flat", "panel", "glass", "groove", "louver"];
+const LEAF_STYLES = ["flat", "panel", "glass", "glass2", "groove", "louver"];
 export { LEAF_STYLES, WIN_STYLES };
 /** 開口規格：合併 opts 與方案預設（窗台、窗頂、門高） */
 export function openingSpec(op) {

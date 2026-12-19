@@ -163,8 +163,8 @@ export function build3d(it, ctx) {
     // 牆面面板：中心高度 = elev，貼在物件背面（牆側）
     const big = type === "panel" || type === "weakBox" || type === "intercom";
     const isSw = SWITCH_TYPES.has(type),
-      horiz = isSw && val(it, "orient") === "h";
-    // 開關面板：直式 7×12、橫式 12×7（it.orient＝"h"）
+      horiz = isSw && val(it, "orient") !== "v";
+    // 開關面板：預設橫式 12×7；it.orient＝"v" 為直式 7×12
     const pw = big ? w : horiz ? Math.min(w, 12) : Math.min(w, isSw ? 7 : 12),
       ph = big ? h : horiz ? 7 : 12,
       pd = big ? Math.min(d, 12) : 1.2;
@@ -295,7 +295,7 @@ export function elev2d(g, it) {
     return;
   }
   const big = type === "panel" || type === "weakBox" || type === "intercom" || type === "wallLight";
-  const horiz = SWITCH_TYPES.has(type) && val(it, "orient") === "h";
+  const horiz = SWITCH_TYPES.has(type) && val(it, "orient") !== "v";
   const pw = big ? w : horiz ? Math.min(w, 12) : Math.min(w, SWITCH_TYPES.has(type) ? 7 : 12),
     ph = big ? h : horiz ? 7 : 12;
   el("rect", { x: w / 2 - pw / 2, y: -e - ph / 2, width: pw, height: ph, rx: 0.8, ...line }, g);
