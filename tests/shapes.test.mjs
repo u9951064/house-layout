@@ -158,6 +158,29 @@ test("3D：圓角板件、燈條標記與夜間模式面光源", async () => {
   await page.locator("#v3Night").uncheck();
 });
 
+test("3D 漫遊時方向鍵、R 不會移動或旋轉選取的物件；回到平面仍可微調", async () => {
+  const id = await add("cabWall", { x: 300, y: 300, w: 80, d: 35, rot: 0 });
+  await ev(id => {
+    window.__fp.state.sel = id;
+  }, id);
+  await page.click('[data-view="3d"]');
+  await page.waitForFunction(() => window.__fp3d && window.__fp3d.meshCount() > 0, null, { timeout: 30000 });
+  // 在 3D 裡點選物件（同 3D 點選的 setSel）後進入漫遊
+  await ev(async id => (await import("/src/canvas/selection.js")).setSel([id]), id);
+  await ev(() => window.__fp3d.setMode("walk"));
+  for (const k of ["ArrowLeft", "ArrowUp", "r"]) await page.keyboard.press(k);
+  await ev(() => window.__fp3d.setMode("orbit"));
+  let it = await ev(id => window.__fp.state.items.find(i => i.id === id), id);
+  assert.deepEqual([it.x, it.y, it.rot], [300, 300, 0]);
+  await page.click('[data-view="plan"]');
+  await ev(id => {
+    window.__fp.state.sel = id;
+  }, id);
+  await page.keyboard.press("ArrowRight");
+  it = await ev(id => window.__fp.state.items.find(i => i.id === id), id);
+  assert.ok(it.x > 300, "x " + it.x);
+});
+
 test("沒有頁面錯誤", () => {
   assert.deepEqual(errors, []);
 });
