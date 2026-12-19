@@ -43,6 +43,7 @@ function bindCommon(it, api) {
   on("mCmh", v => (it.cmh = Math.max(0, +v || 0)));
   on("mKw", v => (it.kw = Math.max(0, +v || 0)));
   on("mStyle", v => (it.style = v));
+  on("mOrient", v => (v === "h" ? (it.orient = "h") : delete it.orient));
   on("mDia", v => {
     if (it.type === "downlight") {
       const cx = it.x + it.w / 2,
@@ -116,6 +117,17 @@ const switchProps = {
     const lights = state.items.filter(i => LIGHT_TYPES.has(i.type));
     return (
       `<b style="display:block;margin-top:10px">${t("開關")}</b>` +
+      row(
+        t("面板方向"),
+        sel(
+          "mOrient",
+          [
+            ["v", t("直式")],
+            ["h", t("橫式")],
+          ],
+          it.orient === "h" ? "h" : "v",
+        ),
+      ) +
       circuitRow(it) +
       noteRow(it) +
       `<b style="display:block;margin-top:10px">${t("連到燈具")}</b>` +

@@ -162,11 +162,23 @@ export function build3d(it, ctx) {
     }
     // 牆面面板：中心高度 = elev，貼在物件背面（牆側）
     const big = type === "panel" || type === "weakBox" || type === "intercom";
-    const pw = big ? w : Math.min(w, type.startsWith("sw") || type === "dimmer" || type === "smartSw" ? 7 : 12),
-      ph = big ? h : 12,
+    const isSw = SWITCH_TYPES.has(type),
+      horiz = isSw && val(it, "orient") === "h";
+    // 開關面板：直式 7×12、橫式 12×7（it.orient＝"h"）
+    const pw = big ? w : horiz ? Math.min(w, 12) : Math.min(w, isSw ? 7 : 12),
+      ph = big ? h : horiz ? 7 : 12,
       pd = big ? Math.min(d, 12) : 1.2;
     const m = type === "panel" ? K.std("#d4d4d8") : type === "wallCap" ? metal : white;
     K.box(g, w / 2 - pw / 2, e - ph / 2, 0, pw, ph, pd, m);
+    if (isSw) {
+      // 按鍵：沿面板長向並排
+      const n = Math.max(1, val(it, "gang") || 1),
+        key = K.std("#e7e5e4");
+      for (let i = 0; i < n; i++)
+        horiz
+          ? K.box(g, w / 2 - pw / 2 + 1 + (i * (pw - 2)) / n, e - ph / 2 + 1, pd, (pw - 2) / n - 0.4, ph - 2, 0.3, key)
+          : K.box(g, w / 2 - pw / 2 + 1, e - ph / 2 + 1 + (i * (ph - 2)) / n, pd, pw - 2, (ph - 2) / n - 0.4, 0.3, key);
+    }
     if (type === "panel") K.box(g, w / 2 - pw / 2 + 2, e - ph / 2 + 2, pd, pw - 4, ph - 4, 0.4, K.std("#a1a1aa"));
     return g;
   }
@@ -283,8 +295,9 @@ export function elev2d(g, it) {
     return;
   }
   const big = type === "panel" || type === "weakBox" || type === "intercom" || type === "wallLight";
-  const pw = big ? w : Math.min(w, SWITCH_TYPES.has(type) ? 7 : 12),
-    ph = big ? h : 12;
+  const horiz = SWITCH_TYPES.has(type) && val(it, "orient") === "h";
+  const pw = big ? w : horiz ? Math.min(w, 12) : Math.min(w, SWITCH_TYPES.has(type) ? 7 : 12),
+    ph = big ? h : horiz ? 7 : 12;
   el("rect", { x: w / 2 - pw / 2, y: -e - ph / 2, width: pw, height: ph, rx: 0.8, ...line }, g);
   if (SWITCH_TYPES.has(type)) {
     const n = val(it, "gang") || 1;
@@ -293,9 +306,9 @@ export function elev2d(g, it) {
         "rect",
         {
           x: w / 2 - pw / 2 + 1 + (i * (pw - 2)) / n,
-          y: -e - 4,
+          y: -e - ph / 2 + 1.5,
           width: (pw - 2) / n - 0.6,
-          height: 8,
+          height: ph - 3,
           fill: "none",
           stroke: "#262626",
           "stroke-width": 0.5,

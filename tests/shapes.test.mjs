@@ -181,6 +181,24 @@ test("3D 漫遊時方向鍵、R 不會移動或旋轉選取的物件；回到平
   assert.ok(it.x > 300, "x " + it.x);
 });
 
+test("開關面板可設為橫式：立面面板 12×7、按鍵左右並排", async () => {
+  const id = await add("sw2", { x: 100, y: 10, w: 16, d: 10, rot: 0, elev: 120, orient: "h" });
+  await showElev();
+  const rects = await ev(
+    id =>
+      [...document.querySelectorAll(`#evDraw .ev-obj[data-id="${id}"] rect`)].map(r => [
+        +r.getAttribute("width"),
+        +r.getAttribute("height"),
+      ]),
+    id,
+  );
+  assert.ok(
+    rects.some(([w, h]) => w === 12 && h === 7),
+    JSON.stringify(rects),
+  );
+  assert.equal(rects.filter(([w, h]) => w < 6 && h === 4).length, 2, JSON.stringify(rects));
+});
+
 test("沒有頁面錯誤", () => {
   assert.deepEqual(errors, []);
 });
