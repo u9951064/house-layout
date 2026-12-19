@@ -5,6 +5,8 @@ import { itemElev, itemH, spec } from "../ext/heights.js";
 import { getMat, svgPattern } from "../materials/index.js";
 import { P } from "./catalog.js";
 import { itemMat } from "./helpers.js";
+import { fitRadii, hasRadii, readRadii, spanAt, svgPath } from "../shapes/roundrect.js";
+import { ledEdges } from "../shapes/decor.js";
 
 const fill = (it, ctx, key = "mat") => {
   const id = key === "leafMat" ? it.leafMat || itemMat(it, "leafMat") : itemMat(it, key);
@@ -51,10 +53,12 @@ function ceil(g, it, ctx) {
     line(g, 0, -y + 1, it.w, -y + 1, { stroke: "#f59e0b", "stroke-width": 1.2, "stroke-dasharray": "6 3" });
   note(g, it.w / 2, -y + 11, `CH ${Math.round(y)}`);
 }
-function wallFin(g, it, ctx) {
+function wallFinBody(g, it, ctx) {
   const y = itemElev(it),
     h = itemH(it),
-    st = P(it, "style");
+    st = P(it, "style"),
+    r0 = readRadii(it);
+  if (hasRadii(r0)) return roundFin(g, it, ctx, st, fitRadii(r0, it.w, h), y, h);
   if (st === "screen") {
     const sw = P(it, "slatW") || 3.5,
       gap = P(it, "slatGap") || 4;
@@ -72,6 +76,52 @@ function wallFin(g, it, ctx) {
   }
   if (st === "groove") for (let x = 60; x < it.w; x += 60) line(g, x, -(y + h), x, -y, { "stroke-width": 0.6 });
   if (it.type === "mirrorWall") line(g, it.w * 0.2, -(y + h * 0.3), it.w * 0.4, -(y + h * 0.6), { stroke: "#94a3b8" });
+}
+function wallFin(g, it, ctx) {
+  wallFinBody(g, it, ctx);
+  if (!it.led) return;
+  const y = itemElev(it),
+    h = itemH(it),
+    r0 = readRadii(it),
+    r = hasRadii(r0) ? fitRadii(r0, it.w, h) : { tl: 0, tr: 0, bl: 0, br: 0 };
+  const st = { fill: "none", stroke: "#f59e0b", "stroke-width": 1.2, "stroke-dasharray": "6 2 1 2" };
+  if (it.led === "back") st.opacity = 0.6;
+  for (const e of ledEdges(it.led, r, it.w, h)) {
+    const inset = it.led === "back" ? -2 : 1.5;
+    const d = e.pts.map(([x, v], i) => `${i ? "L" : "M"}${x - e.n[0] * inset} ${-(y + v - e.n[1] * inset)}`).join(" ");
+    el("path", { d, ...st }, g);
+  }
+}
+/** 有圓角的牆面造型立面：外形用 path，格柵／溝縫線依外形裁切 */
+function roundFin(g, it, ctx, st, r, y, h) {
+  const w = it.w,
+    vline = (x, extra) => {
+      const [lo, hi] = spanAt(r, w, h, x, x);
+      if (hi - lo > 0.5) line(g, x, -(y + hi), x, -(y + lo), extra);
+    };
+  const stroke = { stroke: "#1f2937", "stroke-width": 0.8 };
+  if (st === "screen") {
+    const sw = P(it, "slatW") || 3.5,
+      gap = P(it, "slatGap") || 4;
+    for (let x = 0; x + sw <= w + 0.1; x += sw + gap) {
+      const [lo, hi] = spanAt(r, w, h, x, x + sw);
+      if (hi - lo > 0.5) rect(g, x, -(y + hi), sw, hi - lo, fill(it, ctx));
+    }
+    el("path", { d: svgPath(r, w, h, 0, -y), fill: "none", ...stroke, "stroke-dasharray": "3 2" }, g);
+    return;
+  }
+  el("path", { d: svgPath(r, w, h, 0, -y), fill: fill(it, ctx), ...stroke }, g);
+  if (st === "slat") for (let x = 6; x < w; x += 6) vline(x, { "stroke-width": 0.3 });
+  if (st === "groove") for (let x = 60; x < w; x += 60) vline(x, { "stroke-width": 0.6 });
+  if (st === "panel") {
+    const n = Math.max(1, Math.round(w / 60)),
+      pw = w / n;
+    for (let i = 0; i < n; i++) {
+      const [lo, hi] = spanAt(r, w, h, i * pw + 6, (i + 1) * pw - 6);
+      if (hi - lo > 12) rect(g, i * pw + 6, -(y + hi) + 6, pw - 12, hi - lo - 12, "none", { "stroke-width": 0.4 });
+    }
+  }
+  if (it.type === "mirrorWall") line(g, w * 0.2, -(y + h * 0.3), w * 0.4, -(y + h * 0.6), { stroke: "#94a3b8" });
 }
 function curtain(g, it, ctx) {
   const y = itemElev(it),

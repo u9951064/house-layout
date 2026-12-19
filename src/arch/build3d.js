@@ -2,6 +2,8 @@
 import { curveGeom, doorPath, pathLen, pleatPath, subPath } from "../shapes/curve.js";
 import { P } from "./catalog.js";
 import { itemMat } from "./helpers.js";
+import { fitRadii, hasRadii, outline, readRadii, spanAt } from "../shapes/roundrect.js";
+import { cctHex, decorMarker, ledEdges } from "../shapes/decor.js";
 
 /** UV 以 cm 為單位的方塊（材質內部用 repeat = 1/size 換算） */
 export function cmBox(THREE, sx, sy, sz) {
@@ -103,8 +105,11 @@ function ceil3d(kind) {
       y = ctx.itemElev(it),
       m = ctx.mat(itemMat(it)),
       top = Math.max(y + 2, kind === "beam" ? sp.slabH : sp.ceilH);
-    if (kind === "flat") box(THREE, g, 0, y, 0, it.w, 2, it.d, m);
-    else if (kind === "drop" || kind === "beam") box(THREE, g, 0, y, 0, it.w, top - y, it.d, m);
+    if (kind === "flat") {
+      // 低於主天花：做成封到主天花的降板（底板＋側封），避免懸空一片板
+      if (y < sp.ceilH - 2) box(THREE, g, 0, y, 0, it.w, sp.ceilH - y, it.d, m);
+      else box(THREE, g, 0, y, 0, it.w, 2, it.d, m);
+    } else if (kind === "drop" || kind === "beam") box(THREE, g, 0, y, 0, it.w, top - y, it.d, m);
     else if (kind === "cove") {
       // 中央降板＋四周內凹燈槽（LED 燈條自發光）
       const c = Math.min(P(it, "cove") || 20, it.w / 3, it.d / 3);
@@ -116,8 +121,22 @@ function ceil3d(kind) {
         [c - 3, it.d - c + 1.5, it.w - 2 * c + 6, 1.5],
         [c - 3, c - 3, 1.5, it.d - 2 * c + 6],
         [it.w - c + 1.5, c - 3, 1.5, it.d - 2 * c + 6],
-      ])
+      ]) {
         box(THREE, g, x, y + 2, z, sx, 1.5, sz, led).castShadow = false;
+        // 夜間模式：燈槽往上打亮天花
+        decorMarker(
+          THREE,
+          g,
+          x + sx / 2,
+          y + 4,
+          z + sz / 2,
+          Math.max(sx, sz),
+          3,
+          [0, 1, 0],
+          sx > sz ? [1, 0, 0] : [0, 0, 1],
+          3000,
+        );
+      }
     } else if (kind === "grille") {
       const gap = Math.max(4, P(it, "gap") || 10),
         h = Math.max(2, ctx.itemH(it));
@@ -134,6 +153,23 @@ function ceil3d(kind) {
     return g;
   };
 }
+/** 圓角外形的擠出板：x∈[0,w]、高度 y..y+h、厚度 z∈[z0, z0+t] */
+export function roundSlab(THREE, parent, r, w, y, h, z0, t, material) {
+  const pts = outline(r, w, h);
+  const shape = new THREE.Shape(pts.map(([x, v]) => new THREE.Vector2(x, y + v)));
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: Math.max(t, 0.1), bevelEnabled: false, curveSegments: 12 });
+  const m = new THREE.Mesh(geo, material);
+  m.position.z = z0;
+  m.castShadow = true;
+  m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
+/** 牆面造型的圓角（依高寬縮放後）；沒有圓角回傳 null */
+export function finRadii(it, h) {
+  const r = readRadii(it);
+  return hasRadii(r) ? fitRadii(r, it.w, h) : null;
+}
 function wallFin3d(style) {
   return (it, ctx) => {
     const { THREE } = ctx,
@@ -142,7 +178,9 @@ function wallFin3d(style) {
       h = ctx.itemH(it),
       m = ctx.mat(itemMat(it)),
       t = Math.max(0.5, it.d),
-      st = style || P(it, "style");
+      st = style || P(it, "style"),
+      r = finRadii(it, h);
+    if (r) return roundFin3d(THREE, g, it, st, r, y, h, t, m);
     if (st === "screen") {
       // 格柵屏風：上下橫料＋直立格柵，條間透空（採光）
       const sw = P(it, "slatW") || 3.5,
@@ -172,6 +210,86 @@ function wallFin3d(style) {
     return g;
   };
 }
+/** 有圓角的牆面造型：外形以擠出成型，格柵條／框／溝縫依外形裁切 */
+function roundFin3d(THREE, g, it, st, r, y, h, t, m) {
+  const w = it.w,
+    // 直條：x0..x0+sw 在外形內的高度範圍
+    strip = (x0, sw, z0, depth, mat, inset = 0) => {
+      const [lo, hi] = spanAt(r, w, h, x0, x0 + sw);
+      if (hi - lo - 2 * inset > 0.5) box(THREE, g, x0, y + lo + inset, z0, sw, hi - lo - 2 * inset, depth, mat);
+    };
+  if (st === "screen") {
+    const sw = P(it, "slatW") || 3.5,
+      gap = P(it, "slatGap") || 4,
+      n = Math.max(1, Math.floor((w + gap) / (sw + gap))),
+      x0 = (w - (n * sw + (n - 1) * gap)) / 2;
+    for (let i = 0; i < n; i++) strip(x0 + i * (sw + gap), sw, 0, t, m);
+    if (w - r.tl - r.tr > 1) box(THREE, g, r.tl, y + h - 4, 0, w - r.tl - r.tr, 4, t, m);
+    if (w - r.bl - r.br > 1) box(THREE, g, r.bl, y, 0, w - r.bl - r.br, 4, t, m);
+  } else if (st === "slat") {
+    roundSlab(THREE, g, r, w, y, h, 0, Math.min(1.2, t), basic(THREE, "#2b2b2b"));
+    for (let x = 0; x < w; x += 6) strip(x, Math.min(3.5, w - x), 0, t, m);
+  } else if (st === "panel") {
+    roundSlab(THREE, g, r, w, y, h, 0, t * 0.6, m);
+    const n = Math.max(1, Math.round(w / 60)),
+      pw = w / n;
+    for (let i = 0; i < n; i++) strip(i * pw + 6, pw - 12, 0, t, m, 6);
+  } else {
+    const mm = st === "mirror" ? basic(THREE, "#dfe7ee", { metalness: 0.9, roughness: 0.05 }) : m;
+    roundSlab(THREE, g, r, w, y, h, 0, t, mm);
+    if (st === "groove") {
+      const dark = basic(THREE, "#3a3a3a");
+      for (let x = 60; x < w; x += 60) strip(x - 0.4, 0.8, t - 0.1, 0.3, dark);
+    }
+  }
+  return g;
+}
+/** 牆面造型的 LED 燈條（it.led：outline 外框、sides 側邊、top 上緣、bottom 下緣、back 背光） */
+function finLed3d(THREE, g, it, y, h, t) {
+  const mode = it.led;
+  if (!mode) return;
+  const cct = +it.ledCct || 3000,
+    r = finRadii(it, h) || { tl: 0, tr: 0, bl: 0, br: 0 },
+    back = mode === "back",
+    z = back ? t * 0.5 : t + 0.3;
+  const glow = new THREE.MeshStandardMaterial({ color: "#fffaf0", emissive: cctHex(cct), emissiveIntensity: 1.4 });
+  for (const e of ledEdges(mode, r, it.w, h)) {
+    let len = 0;
+    for (let i = 1; i < e.pts.length; i++) {
+      const [x1, v1] = e.pts[i - 1],
+        [x2, v2] = e.pts[i],
+        L = Math.hypot(x2 - x1, v2 - v1);
+      len += L;
+      if (back || L < 0.05) continue;
+      const m = new THREE.Mesh(new THREE.BoxGeometry(L + 0.4, 1.2, 0.8), glow);
+      m.position.set((x1 + x2) / 2, y + (v1 + v2) / 2, z);
+      m.rotation.z = Math.atan2(v2 - v1, x2 - x1);
+      m.userData.decorLed = true;
+      g.add(m);
+    }
+    const mid = e.pts[Math.floor(e.pts.length / 2)],
+      a = e.pts[0],
+      b = e.pts[e.pts.length - 1],
+      [nx, nv] = e.n;
+    decorMarker(
+      THREE,
+      g,
+      mid[0] + nx * 0.5,
+      y + mid[1] + nv * 0.5,
+      z,
+      Math.max(len, Math.hypot(b[0] - a[0], b[1] - a[1])),
+      2,
+      [nx, nv, back ? 0 : 0.35],
+      [b[0] - a[0], b[1] - a[1], 0],
+      cct,
+    );
+  }
+}
+const withLed = f => (it, ctx) => {
+  const g = f(it, ctx);
+  if (g && it.led) finLed3d(ctx.THREE, g, it, ctx.itemElev(it), ctx.itemH(it), Math.max(0.5, it.d));
+  return g;
+};
 function curtain3d(kind) {
   return (it, ctx) => {
     const { THREE } = ctx,
@@ -377,11 +495,11 @@ export const BUILD3D = {
   ceilBeam: ceil3d("beam"),
   curtainBox: ceil3d("box"),
   ceilGrille: ceil3d("grille"),
-  wallPanel: wallFin3d(),
-  wallStone: wallFin3d("stone"),
-  wallpaper: wallFin3d("paper"),
-  wainscot: wallFin3d(),
-  mirrorWall: wallFin3d("mirror"),
+  wallPanel: withLed(wallFin3d()),
+  wallStone: withLed(wallFin3d("stone")),
+  wallpaper: withLed(wallFin3d("paper")),
+  wainscot: withLed(wallFin3d()),
+  mirrorWall: withLed(wallFin3d("mirror")),
   curtainDouble: curtain3d("double"),
   curtainSheer: curtain3d("sheer"),
   curtainBlackout: curtain3d("drape"),

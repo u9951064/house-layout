@@ -263,7 +263,9 @@ const hvacProps = {
     return (
       `<b style="display:block;margin-top:10px">${t("空調・全熱交換")}</b>` +
       (it.type === "ervUnit" ? row(t("風量 (m³/h)"), num("mCmh", val(it, "cmh"), 'min="0" step="10"')) : "") +
-      (it.type === "acIndoor" ? row(t("能力 (kW)"), num("mKw", val(it, "kw"), 'min="0" step="0.1"')) : "") +
+      (it.type === "acIndoor" || it.type === "acOutdoor"
+        ? row(t("能力 (kW)"), num("mKw", val(it, "kw"), 'min="0" step="0.1"'))
+        : "") +
       (it.type === "diffuser"
         ? row(
             t("樣式"),

@@ -42,6 +42,8 @@ export default {
   回風口: "Return grille",
   外牆防風罩: "Exterior wall cap",
   吊隱式冷氣室內機: "Ducted A/C indoor unit",
+  冷氣室外機: "A/C outdoor unit",
+  室外機: "ODU",
   冷氣風管: "A/C duct",
   "配線（迴路）": "Wiring (circuit)",
   配管: "Conduit",

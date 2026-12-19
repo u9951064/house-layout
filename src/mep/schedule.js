@@ -91,7 +91,7 @@ export function mepRows() {
   countBy(new Set([...HVAC_TYPES].filter(k => !DUCT_TYPES.includes(k))), t("空調・全熱交換"), t("台"), it =>
     it.type === "ervUnit"
       ? `${val(it, "cmh")} m³/h`
-      : it.type === "acIndoor"
+      : it.type === "acIndoor" || it.type === "acOutdoor"
         ? `${val(it, "kw")} kW`
         : it.type === "diffuser"
           ? { round: t("圓形"), square: t("方形"), linear: t("線型") }[val(it, "style")] || ""

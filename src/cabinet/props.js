@@ -96,6 +96,8 @@ export const cabProps = {
       <div class="row2"><label>${t("踢腳高")}<input id="cbToe" type="number" min="0" max="20" step="1" value="${c.toe}"></label><label>${t("踢腳內縮")}<input id="cbToeSet" type="number" min="0" max="15" step="0.5" value="${c.toeSet}"></label></div>
       <div class="row2"><label>${t("門縫")}<input id="cbGap" type="number" min="0" max="1" step="0.1" value="${c.gap}"></label><label>${t("門板形式")}<select id="cbOverlay"><option value="full" ${c.overlay !== "inset" ? "selected" : ""}>${t("全蓋")}</option><option value="inset" ${c.overlay === "inset" ? "selected" : ""}>${t("內嵌")}</option></select></label></div>
       <div class="row2"><label>${t("左封板")}<input id="cbFL" type="number" min="0" max="30" step="0.5" value="${+c.fillerL || 0}"></label><label>${t("右封板")}<input id="cbFR" type="number" min="0" max="30" step="0.5" value="${+c.fillerR || 0}"></label></div>
+      <div class="row2"><label>${t("前左圓角 R")}<input id="cbRFL" type="number" min="0" step="1" value="${+c.rFL || 0}"></label><label>${t("前右圓角 R")}<input id="cbRFR" type="number" min="0" step="1" value="${+c.rFR || 0}"></label></div>
+      <div class="row2"><label>${t("後左圓角 R")}<input id="cbRBL" type="number" min="0" step="1" value="${+c.rBL || 0}"></label><label>${t("後右圓角 R")}<input id="cbRBR" type="number" min="0" step="1" value="${+c.rBR || 0}"></label></div>
       <div class="row"><span>${t("把手")}</span><select id="cbHandle">${HANDLES.map(([k, n]) => `<option value="${k}" ${k === c.handle ? "selected" : ""}>${t(n)}</option>`).join("")}</select></div>
       ${matFieldHTML("cbCarcass", c.carcassMat, t("櫃身"))}
       ${matFieldHTML("cbDoor", c.doorMat, t("門板"))}
@@ -108,7 +110,13 @@ export const cabProps = {
           ? `<div class="row2"><label>${t("檯面厚")}<input id="cbTopT" type="number" min="0.5" max="10" step="0.5" value="${top.thk}"></label><label>${t("前凸")}<input id="cbTopO" type="number" min="0" max="40" step="0.5" value="${top.overhang}"></label></div>${matFieldHTML("cbTopMat", top.mat, t("檯面材質"))}`
           : ""
       }
-      <label class="toggle" style="margin-top:6px"><input id="cbLed" type="checkbox" ${c.lightStrip ? "checked" : ""}>${t("LED 燈條")}</label>
+      <div class="row2" style="margin-top:6px"><label class="toggle"><input id="cbLed" type="checkbox" ${c.lightStrip ? "checked" : ""}>${t("LED 燈條")}</label><label>${t("燈條位置")}<select id="cbLedPos">${[
+        ["top", "櫃內頂部"],
+        ["bottom", "櫃底往下（間接燈）"],
+        ["toe", "踢腳（照地）"],
+      ]
+        .map(([k, n]) => `<option value="${k}" ${k === (c.lightPos || "top") ? "selected" : ""}>${t(n)}</option>`)
+        .join("")}</select></label></div>
       <div class="row" style="margin-top:8px"><span>${t("開關預覽")}</span><input id="cbOpen" type="range" min="0" max="1" step="0.5" value="${+c.open || 0}" title="${t("0＝關門、1＝全開（3D 與立面）")}"></div>
       <b style="display:block;margin-top:10px">${t("分格（由左至右）")}</b>
       <div id="cbSecs">${sectionRows(it)}</div>
@@ -144,6 +152,7 @@ export const cabProps = {
     num("cbGap", v => (c.gap = Math.max(0, v)));
     num("cbFL", v => (c.fillerL = Math.max(0, v)));
     num("cbFR", v => (c.fillerR = Math.max(0, v)));
+    for (const k of ["FL", "FR", "BL", "BR"]) num("cbR" + k, v => (c["r" + k] = Math.max(0, v)));
     num("cbTopT", v => c.top && (c.top.thk = Math.max(0.5, v)));
     num("cbTopO", v => c.top && (c.top.overhang = Math.max(0, v)));
     const sel = (id, fn) => {
@@ -164,6 +173,11 @@ export const cabProps = {
     if ($("cbLed"))
       $("cbLed").onchange = e => {
         c.lightStrip = e.target.checked;
+        done();
+      };
+    if ($("cbLedPos"))
+      $("cbLedPos").onchange = e => {
+        c.lightPos = e.target.value;
         done();
       };
     if ($("cbOpen"))

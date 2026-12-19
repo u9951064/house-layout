@@ -116,7 +116,12 @@ const itemFields = {
   props: z
     .record(z.string(), z.any())
     .optional()
-    .describe("其他參數（依類型，例如 mat、cab、circuit、dia、ceilH、seats…；物件深度合併）"),
+    .describe(
+      "其他參數（依類型，例如 mat、cab、circuit、dia、ceilH、seats…；物件深度合併）。" +
+        "牆面造型（wallPanel 等）：rTL/rTR/rBL/rBR 正面看的四角圓角半徑、led（outline|sides|top|bottom|back）燈條、ledCct；" +
+        "櫃體 cab：rFL/rFR/rBL/rBR 平面轉角圓角、lightStrip＋lightPos（top|bottom|toe）燈條。" +
+        "天花設備不指定 elev 時會貼齊所在位置的局部天花（降板區較低）。",
+    ),
 };
 const TOOLS = [
   {

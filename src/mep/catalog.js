@@ -76,6 +76,7 @@ export const HVAC = [
   { type: "wallCap", name: t("外牆防風罩"), w: 16, d: 10, h: 16, elev: 280 },
   ceil({ type: "acIndoor", name: t("吊隱式冷氣室內機"), w: 100, d: 50, h: 25, kw: 3.6 }, "plenum"),
   ceil({ type: "acDuct", name: t("冷氣風管"), w: 150, d: 20, dia: 20, tool: "duct:acDuct" }, "duct"),
+  { type: "acOutdoor", name: t("冷氣室外機"), w: 80, d: 30, h: 60, elev: 0, kw: 5 },
 ];
 export const WIRES = [
   { type: "wire", name: t("配線（迴路）"), w: 150, d: 10, kind: "light", no3d: true, tool: "wire:wire" },

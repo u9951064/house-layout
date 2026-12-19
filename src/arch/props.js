@@ -95,10 +95,33 @@ const wallFinProps = {
           ]),
         )
       : "") +
-    hint(t("沿牆面放置：寬＝長度、深＝厚度；高度與離地決定立面範圍。")),
+    row(
+      t("LED 燈條"),
+      sel("aLed", it.led || "", [
+        ["", t("無")],
+        ["outline", t("外框")],
+        ["sides", t("側邊")],
+        ["top", t("上緣")],
+        ["bottom", t("下緣")],
+        ["back", t("背光（洗牆）")],
+      ]),
+    ) +
+    row(
+      t("圓角 R（左上／右上）"),
+      numIn("aRTL", it.rTL, 'min="0" step="1" style="width:4.5em"') +
+        numIn("aRTR", it.rTR, 'min="0" step="1" style="width:4.5em"'),
+    ) +
+    row(
+      t("圓角 R（左下／右下）"),
+      numIn("aRBL", it.rBL, 'min="0" step="1" style="width:4.5em"') +
+        numIn("aRBR", it.rBR, 'min="0" step="1" style="width:4.5em"'),
+    ) +
+    hint(t("沿牆面放置：寬＝長度、深＝厚度；高度與離地決定立面範圍。圓角以正面看的左右為準，0＝直角。")),
   bind(it, api) {
     bindMat(api, it, "mat", WALL_CATS);
     bindSel(api, it, "aStyle", "style");
+    bindSel(api, it, "aLed", "led");
+    for (const k of ["TL", "TR", "BL", "BR"]) bindNum(api, it, "aR" + k, "r" + k, v => Math.max(0, v));
   },
 };
 const curtainProps = {
