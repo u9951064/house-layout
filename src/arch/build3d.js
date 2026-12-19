@@ -3,7 +3,7 @@ import { curveGeom, doorPath, pathLen, pleatPath, subPath } from "../shapes/curv
 import { P } from "./catalog.js";
 import { itemMat } from "./helpers.js";
 import { fitRadii, hasRadii, outline, readRadii, spanAt } from "../shapes/roundrect.js";
-import { cctHex, decorMarker, ledEdges } from "../shapes/decor.js";
+import { cctHex, decorMarker, ledEdges, parseLed } from "../shapes/decor.js";
 
 /** UV 以 cm 為單位的方塊（材質內部用 repeat = 1/size 換算） */
 export function cmBox(THREE, sx, sy, sz) {
@@ -246,25 +246,32 @@ function roundFin3d(THREE, g, it, st, r, y, h, t, m) {
 }
 /** 牆面造型的 LED 燈條（it.led：outline 外框、sides 側邊、top 上緣、bottom 下緣、back 背光） */
 function finLed3d(THREE, g, it, y, h, t) {
-  const mode = it.led;
-  if (!mode) return;
+  const { edges, back } = parseLed(it.led);
+  if (!edges.size) return;
   const cct = +it.ledCct || 3000,
-    r = finRadii(it, h) || { tl: 0, tr: 0, bl: 0, br: 0 },
-    back = mode === "back",
-    z = back ? t * 0.5 : t + 0.3;
+    r = finRadii(it, h) || { tl: 0, tr: 0, bl: 0, br: 0 };
   const glow = new THREE.MeshStandardMaterial({ color: "#fffaf0", emissive: cctHex(cct), emissiveIntensity: 1.4 });
-  for (const e of ledEdges(mode, r, it.w, h)) {
+  // 側邊崁入的軟條燈：貼在板厚那一面、略為外凸（正面與斜角都看得到）；背光則藏在板後
+  const out = back ? -1.5 : 0.5,
+    dz = back ? 1 : Math.max(0.6, t * 0.7),
+    zc = back ? 0.5 : t / 2;
+  for (const e of ledEdges(it.led, r, it.w, h)) {
     let len = 0;
     for (let i = 1; i < e.pts.length; i++) {
       const [x1, v1] = e.pts[i - 1],
         [x2, v2] = e.pts[i],
         L = Math.hypot(x2 - x1, v2 - v1);
       len += L;
-      if (back || L < 0.05) continue;
-      const m = new THREE.Mesh(new THREE.BoxGeometry(L + 0.4, 1.2, 0.8), glow);
-      m.position.set((x1 + x2) / 2, y + (v1 + v2) / 2, z);
+      if (L < 0.05) continue;
+      // 段的外法線（在立面平面內）
+      const nx = (v2 - v1) / L,
+        nv = -(x2 - x1) / L;
+      const sgn = nx * e.n[0] + nv * e.n[1] >= 0 ? 1 : -1;
+      const m = new THREE.Mesh(new THREE.BoxGeometry(L + 0.3, 1.2, dz), glow);
+      m.position.set((x1 + x2) / 2 + sgn * nx * out, y + (v1 + v2) / 2 + sgn * nv * out, zc);
       m.rotation.z = Math.atan2(v2 - v1, x2 - x1);
       m.userData.decorLed = true;
+      m.visible = !back;
       g.add(m);
     }
     const mid = e.pts[Math.floor(e.pts.length / 2)],
@@ -274,12 +281,12 @@ function finLed3d(THREE, g, it, y, h, t) {
     decorMarker(
       THREE,
       g,
-      mid[0] + nx * 0.5,
-      y + mid[1] + nv * 0.5,
-      z,
+      mid[0] + nx * 1,
+      y + mid[1] + nv * 1,
+      zc,
       Math.max(len, Math.hypot(b[0] - a[0], b[1] - a[1])),
       2,
-      [nx, nv, back ? 0 : 0.35],
+      [nx, nv, back ? 0 : 0.2],
       [b[0] - a[0], b[1] - a[1], 0],
       cct,
     );

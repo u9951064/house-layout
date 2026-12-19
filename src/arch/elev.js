@@ -6,7 +6,7 @@ import { getMat, svgPattern } from "../materials/index.js";
 import { P } from "./catalog.js";
 import { itemMat } from "./helpers.js";
 import { fitRadii, hasRadii, readRadii, spanAt, svgPath } from "../shapes/roundrect.js";
-import { ledEdges } from "../shapes/decor.js";
+import { ledEdges, parseLed } from "../shapes/decor.js";
 
 const fill = (it, ctx, key = "mat") => {
   const id = key === "leafMat" ? it.leafMat || itemMat(it, "leafMat") : itemMat(it, key);
@@ -85,9 +85,10 @@ function wallFin(g, it, ctx) {
     r0 = readRadii(it),
     r = hasRadii(r0) ? fitRadii(r0, it.w, h) : { tl: 0, tr: 0, bl: 0, br: 0 };
   const st = { fill: "none", stroke: "#f59e0b", "stroke-width": 1.2, "stroke-dasharray": "6 2 1 2" };
-  if (it.led === "back") st.opacity = 0.6;
+  const back = parseLed(it.led).back;
+  if (back) st.opacity = 0.6;
   for (const e of ledEdges(it.led, r, it.w, h)) {
-    const inset = it.led === "back" ? -2 : 1.5;
+    const inset = back ? -2 : 1.5;
     const d = e.pts.map(([x, v], i) => `${i ? "L" : "M"}${x - e.n[0] * inset} ${-(y + v - e.n[1] * inset)}`).join(" ");
     el("path", { d, ...st }, g);
   }

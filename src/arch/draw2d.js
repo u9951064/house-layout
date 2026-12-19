@@ -5,6 +5,7 @@ import { itemElev, itemH, spec } from "../ext/heights.js";
 import { getMat, svgPattern } from "../materials/index.js";
 import { P } from "./catalog.js";
 import { itemMat } from "./helpers.js";
+import { parseLed } from "../shapes/decor.js";
 
 const svgRoot = () => document.getElementById("svg");
 const fillOf = (it, key = "mat") => {
@@ -113,7 +114,7 @@ function wallFinDraw(style) {
   const body = wallFinBody2d(style);
   return (g, w, d, it) => {
     body(g, w, d, it);
-    if (it.led)
+    if (parseLed(it.led).edges.size)
       el(
         "line",
         {
@@ -124,7 +125,7 @@ function wallFinDraw(style) {
           stroke: "#f59e0b",
           "stroke-width": 1.2,
           "stroke-dasharray": "6 2 1 2",
-          opacity: it.led === "back" ? 0.6 : 1,
+          opacity: parseLed(it.led).back ? 0.6 : 1,
         },
         g,
       );

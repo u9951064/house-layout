@@ -40,12 +40,34 @@ export function decorMarker(THREE, parent, x, y, z, len, wid, dir, axis, cct = 3
   return o;
 }
 
+/** 燈條設定字串 → { edges: Set(top|bottom|left|right), back }；相容舊值 outline／sides／top／bottom／back */
+export function parseLed(led) {
+  const edges = new Set();
+  let back = false;
+  for (const t of String(led || "")
+    .split(/[,\s]+/)
+    .filter(Boolean)) {
+    if (t === "outline" || t === "all") ["top", "bottom", "left", "right"].forEach(e => edges.add(e));
+    else if (t === "sides") (edges.add("left"), edges.add("right"));
+    else if (t === "back") (["top", "bottom", "left", "right"].forEach(e => edges.add(e)), (back = true));
+    else if (t === "halo") back = true;
+    else if (["top", "bottom", "left", "right"].includes(t)) edges.add(t);
+  }
+  return { edges, back };
+}
+/** { edges, back } → 設定字串 */
+export const ledString = (edges, back) =>
+  [...["top", "right", "bottom", "left"].filter(e => edges.has(e)), ...(back && edges.size ? ["halo"] : [])].join(",");
+
 /**
  * 造型牆板燈條的邊段（立面座標：x 由左到右、v 由下到上）。r 為 roundrect 半徑。
- * mode：outline 外框、sides 左右側（含上方圓角）、top 上緣（含上方圓角）、bottom 下緣、back 背光（同外框）
+ * led：可多選的邊（top/bottom/left/right，逗號分隔；相容舊值）。圓角弧段在相鄰任一邊有燈條時一起亮，
+ * 依外框順序排列，連續的邊看起來是一整條燈條。
  * 回傳 [{ pts: [[x,v],…], n: [nx,nv] 外法線（段中點） }]
  */
-export function ledEdges(mode, r, w, h, seg = 10) {
+export function ledEdges(led, r, w, h, seg = 10) {
+  const { edges } = parseLed(led);
+  const on = e => edges.has(e);
   const out = [];
   const line = (x1, v1, x2, v2, n) => {
     if (Math.hypot(x2 - x1, v2 - v1) > 0.5)
@@ -68,12 +90,13 @@ export function ledEdges(mode, r, w, h, seg = 10) {
     out.push({ pts, n: [Math.cos(am), Math.sin(am)] });
   };
   const H = Math.PI / 2;
-  const all = mode === "outline" || mode === "back";
-  if (all || mode === "bottom") line(r.bl, 0, w - r.br, 0, [0, -1]);
-  if (all) (arc(w - r.br, r.br, r.br, -H, 0), arc(r.bl, r.bl, r.bl, Math.PI, Math.PI + H));
-  if (all || mode === "sides") (line(w, r.br, w, h - r.tr, [1, 0]), line(0, r.bl, 0, h - r.tl, [-1, 0]));
-  if (all || mode === "sides" || mode === "top")
-    (arc(w - r.tr, h - r.tr, r.tr, 0, H), arc(r.tl, h - r.tl, r.tl, H, Math.PI));
-  if (all || mode === "top") line(r.tl, h, w - r.tr, h, [0, 1]);
+  if (on("bottom")) line(r.bl, 0, w - r.br, 0, [0, -1]);
+  if (on("bottom") || on("right")) arc(w - r.br, r.br, r.br, -H, 0);
+  if (on("right")) line(w, r.br, w, h - r.tr, [1, 0]);
+  if (on("top") || on("right")) arc(w - r.tr, h - r.tr, r.tr, 0, H);
+  if (on("top")) line(w - r.tr, h, r.tl, h, [0, 1]);
+  if (on("top") || on("left")) arc(r.tl, h - r.tl, r.tl, H, Math.PI);
+  if (on("left")) line(0, h - r.tl, 0, r.bl, [-1, 0]);
+  if (on("bottom") || on("left")) arc(r.bl, r.bl, r.bl, Math.PI, Math.PI + H);
   return out;
 }

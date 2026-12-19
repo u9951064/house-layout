@@ -3,6 +3,7 @@ import { t } from "../core/i18n.js";
 import { matFieldHTML, bindMatField } from "../materials/index.js";
 import { P } from "./catalog.js";
 import { CEIL_TYPES, CURTAIN_TYPES, DOOR_TYPES, FLOOR_TYPES, LEAF_STYLES, WALLFIN_TYPES, itemMat } from "./helpers.js";
+import { ledString, parseLed } from "../shapes/decor.js";
 
 const FLOOR_CATS = ["floor", "tile", "stone", "wood"],
   CEIL_CATS = ["ceiling", "paint", "wood", "metal"],
@@ -79,6 +80,37 @@ const ceilProps = {
     bindNum(api, it, "aGap", "gap", v => Math.max(4, v));
   },
 };
+/** LED 燈條：可多選的邊（上下左右）＋背光；圓角自動跟著相鄰的邊 */
+const LED_EDGES = [
+  ["top", "上"],
+  ["right", "右"],
+  ["bottom", "下"],
+  ["left", "左"],
+];
+function ledRow(it) {
+  const { edges, back } = parseLed(it.led);
+  const cb = (id, on, label) =>
+    `<label style="margin-right:6px;white-space:nowrap"><input id="${id}" type="checkbox" ${on ? "checked" : ""}>${label}</label>`;
+  return row(
+    t("LED 燈條"),
+    `<span>${LED_EDGES.map(([k, n]) => cb("aLed_" + k, edges.has(k), t(n))).join("")}${cb("aLed_halo", back, t("背光"))}</span>`,
+  );
+}
+function bindLed(api, it) {
+  const ids = [...LED_EDGES.map(([k]) => "aLed_" + k), "aLed_halo"];
+  for (const id of ids) {
+    const e = api.$(id);
+    if (!e) continue;
+    e.onchange = () => {
+      const edges = new Set(LED_EDGES.map(([k]) => k).filter(k => api.$("aLed_" + k).checked));
+      const v = ledString(edges, api.$("aLed_halo").checked);
+      if (v) it.led = v;
+      else delete it.led;
+      api.commit();
+      api.rerender();
+    };
+  }
+}
 const wallFinProps = {
   html: it =>
     `<b class="arch-h">${t("牆面裝修")}</b>` +
@@ -95,17 +127,7 @@ const wallFinProps = {
           ]),
         )
       : "") +
-    row(
-      t("LED 燈條"),
-      sel("aLed", it.led || "", [
-        ["", t("無")],
-        ["outline", t("外框")],
-        ["sides", t("側邊")],
-        ["top", t("上緣")],
-        ["bottom", t("下緣")],
-        ["back", t("背光（洗牆）")],
-      ]),
-    ) +
+    ledRow(it) +
     row(
       t("圓角 R（左上／右上）"),
       numIn("aRTL", it.rTL, 'min="0" step="1" style="width:4.5em"') +
@@ -120,7 +142,7 @@ const wallFinProps = {
   bind(it, api) {
     bindMat(api, it, "mat", WALL_CATS);
     bindSel(api, it, "aStyle", "style");
-    bindSel(api, it, "aLed", "led");
+    bindLed(api, it);
     for (const k of ["TL", "TR", "BL", "BR"]) bindNum(api, it, "aR" + k, "r" + k, v => Math.max(0, v));
   },
 };

@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { area, fitRadii, outline, readRadii, spanAt, svgPath, topAt } from "../src/shapes/roundrect.js";
-import { ledEdges } from "../src/shapes/decor.js";
+import { ledEdges, ledString, parseLed } from "../src/shapes/decor.js";
 
 test("圓角：只有一個角有半徑時不會被縮成 0", () => {
   const r = fitRadii({ tl: 80, tr: 0, bl: 0, br: 0 }, 330, 212);
@@ -53,4 +53,21 @@ test("LED 燈條邊段：側邊含上方圓角、上緣、外框", () => {
   assert.equal(ledEdges("top", r, 330, 212).length, 2);
   assert.equal(ledEdges("outline", { tl: 0, tr: 0, bl: 0, br: 0 }, 100, 100).length, 4);
   assert.equal(ledEdges("", r, 330, 212).length, 0);
+});
+
+test("LED 燈條可多選：上＋右會沿右上圓角連成一條，並相容舊值", () => {
+  const r = { tl: 0, tr: 80, bl: 0, br: 0 };
+  const es = ledEdges("top,right", r, 330, 212);
+  assert.equal(es.length, 3);
+  // 依外框順序：右側直邊 → 右上圓弧 → 頂邊，前一段終點接下一段起點
+  for (let i = 1; i < es.length; i++) {
+    const a = es[i - 1].pts.at(-1),
+      b = es[i].pts[0];
+    assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-6, `段 ${i} 不連續`);
+  }
+  assert.deepEqual([...parseLed("sides").edges].sort(), ["left", "right"]);
+  assert.equal(parseLed("back").back, true);
+  assert.equal(parseLed("back").edges.size, 4);
+  assert.equal(ledString(new Set(["left", "top"]), true), "top,left,halo");
+  assert.equal(ledString(new Set(), true), "");
 });
