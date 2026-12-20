@@ -198,61 +198,44 @@ function chairGen(g, ctx, w, d, h, main, office = false) {
       cz = d / 2,
       R = Math.min(w, d) * 0.46,
       seat = 47;
+    // 有指定材質（例如白色網布）：坐墊、椅背、頭枕用該材質，椅架、五爪、扶手改成白色塑料；沒指定是全黑款
+    const frame = main ? M.white : M.black,
+      mesh = main || M.black;
     for (let k = 0; k < 5; k++) {
       const a = (k / 5) * Math.PI * 2 + Math.PI / 2;
-      const arm = K.box(R, 3.2, 4, M.black);
+      const arm = K.box(R, 3.2, 4, frame);
       arm.geometry.translate(0, -1.6, -2);
       arm.position.set(cx, 7, cz);
       arm.rotation.y = -a;
       arm.rotation.z = -0.08;
       g.add(arm);
-      K.sphere(g, cx + Math.cos(a) * R, 3, cz + Math.sin(a) * R, 3, 3, 3, M.black);
+      K.sphere(g, cx + Math.cos(a) * R, 3, cz + Math.sin(a) * R, 3, 3, 3, M.frameDark);
     }
-    K.cyl(g, cx, 6, cz, 5.5, 4, M.black);
+    K.cyl(g, cx, 6, cz, 5.5, 4, frame);
     K.cyl(g, cx, 9, cz, 2.6, seat - 16, M.steel);
-    K.soft(g, cx - 18, seat - 9, cz - 16, 36, 7, 30, M.black, { r: 2, seg: 4 });
-    K.soft(
-      g,
-      Math.max(2, cx - 26),
-      seat - 5,
-      Math.max(2, cz - 22),
-      Math.min(w - 4, 52),
-      8,
-      Math.min(d - 4, 48),
-      main || M.black,
-      {
-        r: 3.5,
-        bulge: 1.6,
-        sag: 0.4,
-        seg: 10,
-      },
-    );
+    K.soft(g, cx - 18, seat - 9, cz - 16, 36, 7, 30, frame, { r: 2, seg: 4 });
+    K.soft(g, Math.max(2, cx - 26), seat - 5, Math.max(2, cz - 22), Math.min(w - 4, 52), 8, Math.min(d - 4, 48), mesh, {
+      r: 3.5,
+      bulge: 1.6,
+      sag: 0.4,
+      seg: 10,
+    });
     // 椅背：腰靠弧度（兩段）
     const bw = Math.min(w - 8, 48),
       bz = Math.max(1, cz - 25);
-    const low = K.soft(g, cx - bw / 2, seat + 4, bz, bw, 30, 5, M.black, { r: 2.4, seg: 8 });
+    const low = K.soft(g, cx - bw / 2, seat + 4, bz, bw, 30, 5, frame, { r: 2.4, seg: 8 });
     low.rotation.x = 0.06;
-    const up = K.soft(
-      g,
-      cx - bw / 2 + 1,
-      seat + 32,
-      bz - 2.5,
-      bw - 2,
-      Math.max(20, h - seat - 50),
-      3.5,
-      main || M.frameDark,
-      {
-        r: 2.4,
-        seg: 8,
-      },
-    );
+    const up = K.soft(g, cx - bw / 2 + 1, seat + 32, bz - 2.5, bw - 2, Math.max(20, h - seat - 50), 3.5, mesh, {
+      r: 2.4,
+      seg: 8,
+    });
     up.rotation.x = -0.12;
-    K.soft(g, cx - 14, h - 14, bz - 6, 28, 12, 5, M.black, { r: 2.4, seg: 6 }).rotation.x = -0.25;
+    K.soft(g, cx - 14, h - 14, bz - 6, 28, 12, 5, mesh, { r: 2.4, seg: 6 }).rotation.x = -0.25;
     // 扶手
     for (const sx of [-1, 1]) {
       const x = cx + sx * (Math.min(w, 60) / 2 - 3);
-      K.cyl(g, x, seat - 4, cz, 1.6, 22, M.black);
-      K.soft(g, x - 3.5, seat + 18, cz - 13, 7, 3, 26, M.black, { r: 1.2, seg: 4 });
+      K.cyl(g, x, seat - 4, cz, 1.6, 22, frame);
+      K.soft(g, x - 3.5, seat + 18, cz - 13, 7, 3, 26, frame, { r: 1.2, seg: 4 });
     }
     return;
   }
