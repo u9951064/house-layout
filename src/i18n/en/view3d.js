@@ -93,4 +93,9 @@ export default {
   這個方案沒有燈具: "No light fixtures in this design",
   全部開燈: "All on",
   全部關燈: "All off",
+  "正在輸出 3D 圖片…": "Exporting 3D image…",
+  "3D 畫面全螢幕顯示（Esc 離開）": "Show the 3D view full screen (Esc to exit)",
+  全螢幕: "Full screen",
+  離開全螢幕: "Exit full screen",
+  這個瀏覽器不支援全螢幕: "Full screen is not supported in this browser",
 };

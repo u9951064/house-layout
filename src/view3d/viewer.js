@@ -650,6 +650,9 @@ export function mountViewer(host) {
 
   // —— 匯出 ——
   async function exportPNG() {
+    // 先讓點擊事件結束、提示出現，再算最終畫面（含環境遮蔽，慢的電腦可能要好幾秒），避免頁面卡住
+    toast(t("正在輸出 3D 圖片…"));
+    await new Promise(r => setTimeout(r, 30));
     renderFinal();
     const url = renderer.domElement.toDataURL("image/png");
     const blob = await (await fetch(url)).blob();
@@ -803,6 +806,23 @@ export function mountViewer(host) {
       toast(t("寫實算圖無法啟動：{e}", { e: e.message || e }));
     }
   });
+  // —— 全螢幕：3D 畫面連同工具列佔滿螢幕；尺寸由 ResizeObserver 自動跟上 ——
+  const v3dEl = host.querySelector(".v3d");
+  const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+  const syncFull = () => {
+    const b = host.querySelector("#v3Full");
+    if (b) b.innerHTML = fsEl() === v3dEl ? `⛶ ${t("離開全螢幕")}` : `⛶ ${t("全螢幕")}`;
+  };
+  on("#v3Full", "click", () => {
+    if (fsEl()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    else {
+      const req = v3dEl.requestFullscreen || v3dEl.webkitRequestFullscreen;
+      if (!req) return toast(t("這個瀏覽器不支援全螢幕"));
+      Promise.resolve(req.call(v3dEl)).catch(() => toast(t("這個瀏覽器不支援全螢幕")));
+    }
+  });
+  document.addEventListener("fullscreenchange", syncFull);
+  document.addEventListener("webkitfullscreenchange", syncFull);
   // —— 燈光面板：依迴路／個別燈調整亮度 ——
   const lightBox = host.querySelector(".v3d-lights");
   function lightIds() {
@@ -991,6 +1011,9 @@ export function mountViewer(host) {
       window.removeEventListener("keyup", ku);
       window.removeEventListener("keydown", escKey);
       window.removeEventListener("hl:tex", onTex);
+      document.removeEventListener("fullscreenchange", syncFull);
+      document.removeEventListener("webkitfullscreenchange", syncFull);
+      if (fsEl() === v3dEl) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
       controls.dispose();
       if (model) disposeTree(model);
       if (selBox) selBox.geometry.dispose();
@@ -1040,6 +1063,7 @@ function toolbarHTML(o) {
     <button class="tb" id="v3Lights" title="${t("依迴路調整燈光開關與亮度（夜間模式）")}">💡 ${t("燈光")}</button>
     <button class="tb" id="v3Trace" title="${t("用路徑追蹤算出接近照片的畫面（需要 WebGPU，越等越清楚）")}">✨ ${t("寫實算圖")}</button>
     <button class="tb" id="v3Glb" title="${t("匯出 3D 模型（GLB，公尺），可在 Blender、SketchUp 開啟")}">📦 GLB</button>
+    <button class="tb" id="v3Full" title="${t("3D 畫面全螢幕顯示（Esc 離開）")}">⛶ ${t("全螢幕")}</button>
   </div>
   <div class="v3d-stage"><div class="v3d-hint"></div><div class="v3d-lights" hidden></div></div>
 </div>`;
