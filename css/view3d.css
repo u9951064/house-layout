@@ -213,3 +213,13 @@
   gap: 6px;
   margin-top: 10px;
 }
+
+/* 全螢幕 */
+.v3d:fullscreen {
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+}
+.v3d:fullscreen .v3d-stage {
+  flex: 1;
+}

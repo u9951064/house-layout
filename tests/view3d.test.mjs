@@ -164,6 +164,24 @@ test("GLB 匯出：物件命名、門軸動畫標記、燈具清單", SRC_ONLY, 
   assert.ok(r.lights);
 });
 
+test("全螢幕：3D 畫面佔滿螢幕、畫布跟著放大，再按一次離開", async () => {
+  const before = await ev(() => document.querySelector(".v3d-stage canvas").getBoundingClientRect().width);
+  await page.click("#v3Full");
+  await page.waitForFunction(() => document.fullscreenElement && document.fullscreenElement.classList.contains("v3d"));
+  await page.waitForTimeout(400);
+  const r = await ev(() => ({
+    w: document.querySelector(".v3d-stage canvas").getBoundingClientRect().width,
+    vw: window.innerWidth,
+    label: document.getElementById("v3Full").textContent,
+  }));
+  assert.ok(r.w > before, `畫布變寬：${before} → ${r.w}`);
+  assert.ok(Math.abs(r.w - r.vw) < 2, "畫布寬度等於螢幕寬");
+  assert.match(r.label, /離開全螢幕/);
+  await page.click("#v3Full");
+  await page.waitForFunction(() => !document.fullscreenElement);
+  assert.match(await ev(() => document.getElementById("v3Full").textContent), /全螢幕/);
+});
+
 test("切回平面圖會卸載 3D 檢視", async () => {
   await page.click('[data-view="plan"]');
   const r = await ev(() => ({ hidden: document.getElementById("viewHost").hidden, hook: !!window.__fp3d }));
