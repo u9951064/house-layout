@@ -4,6 +4,7 @@
 import { t } from "../core/i18n.js";
 
 const OIDN_WEIGHTS = "tex/oidn/rt_hdr_alb_nrm_small.tza"; // OIDN 權重（Apache 2.0，Intel）
+const POINT_INTENSITY = 2600; // 夜間嵌燈在路徑追蹤裡的強度（cm 單位、decay 2，實測校正）
 export const traceSupported = () => typeof navigator !== "undefined" && !!navigator.gpu;
 
 /**
@@ -43,6 +44,15 @@ export async function startTrace(o) {
   const suns = [];
   scene.traverse(l => l.isDirectionalLight && suns.push([l, l.intensity]));
   for (const [l, i] of suns) l.intensity = i * 0.35;
+  // 點光源（夜間嵌燈）：3D 檢視用了簡化的衰減（decay 1、有限距離），路徑追蹤照物理 1/r² 算（單位 cm），
+  // 原本的強度會幾乎全黑：改用實測校正過的強度（夜間暖光、暗部仍看得清楚）
+  const points = [];
+  scene.traverse(l => l.isPointLight && points.push([l, l.intensity, l.decay, l.distance]));
+  for (const [l] of points) {
+    l.intensity = POINT_INTENSITY;
+    l.decay = 2;
+    l.distance = 0;
+  }
 
   const pt = new WebGPUPathTracer(renderer);
   const MAX = 48;
@@ -90,6 +100,7 @@ export async function startTrace(o) {
     cancelAnimationFrame(raf);
     scene.environment = prevEnv;
     for (const [l, i] of suns) l.intensity = i;
+    for (const [l, i, d, r] of points) Object.assign(l, { intensity: i, decay: d, distance: r });
     scene.background = prevBg;
     pt.dispose?.();
     renderer.dispose();
