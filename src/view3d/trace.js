@@ -13,7 +13,7 @@ export const traceSupported = () => typeof navigator !== "undefined" && !!naviga
  * @returns {Promise<{ stop() }>}
  */
 export async function startTrace(o) {
-  const { scene, camera, host, envEquirect, exposure = 0.95 } = o;
+  const { THREE, scene, camera, host, envEquirect, exposure = 0.95 } = o;
   const [{ WebGPURenderer, ACESFilmicToneMapping }, { WebGPUPathTracer, OIDNDenoiser }, oidn] = await Promise.all([
     import("three/webgpu"),
     import("three-gpu-pathtracer/webgpu"),
@@ -48,7 +48,25 @@ export async function startTrace(o) {
   // 原本的強度會幾乎全黑：改用實測校正過的強度（夜間暖光、暗部仍看得清楚）
   const points = [];
   scene.traverse(l => l.isPointLight && points.push([l, l.intensity, l.decay, l.distance]));
+  // 洗牆光暈是即時檢視的假光（加法混合的面），路徑追蹤會當成實體面：暫時隱藏
+  const glows = [];
+  scene.traverse(o => o.userData.decorGlow && o.visible && glows.push(o));
+  for (const o of glows) o.visible = false;
+  // 即時檢視的嵌燈是聚光燈；路徑追蹤對聚光燈收斂慢又暗，暫時換成同位置的點光源（反彈光會自然照亮房間）
+  const spots = [],
+    temps = [];
+  scene.traverse(l => l.isSpotLight && l.visible && spots.push(l));
+  for (const l of spots) {
+    const P = new THREE.PointLight(l.color, 0, 0, 2);
+    l.getWorldPosition(P.position);
+    P.userData.level = l.userData.level;
+    l.visible = false;
+    scene.add(P);
+    temps.push(P);
+    points.push([P, 0, 2, 0]);
+  }
   for (const [l] of points) {
+    // 即時檢視沒有反彈光，所以強度調得很高；路徑追蹤有真實的反彈光，用校正過的值
     l.intensity = POINT_INTENSITY * (l.userData.level ?? 1);
     l.decay = 2;
     l.distance = 0;
@@ -101,6 +119,9 @@ export async function startTrace(o) {
     scene.environment = prevEnv;
     for (const [l, i] of suns) l.intensity = i;
     for (const [l, i, d, r] of points) Object.assign(l, { intensity: i, decay: d, distance: r });
+    for (const P of temps) scene.remove(P);
+    for (const l of spots) l.visible = true;
+    for (const o of glows) o.visible = true;
     scene.background = prevBg;
     pt.dispose?.();
     renderer.dispose();

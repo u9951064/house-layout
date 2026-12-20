@@ -38,6 +38,8 @@ const LAYER_NAMES = {
   hvac: "空調風管",
 };
 const OPT_KEY = "hl-3d";
+/** 往下打光的燈具（夜間用聚光燈模擬） */
+const DOWN_TYPES = new Set(["downlight", "spot", "trackLight", "lineLight"]);
 /** 室內 HDR 環境光（CC0：Poly Haven「Brown Photostudio 02」，Sergej Majboroda） */
 const ENV_HDR = "tex/env/brown_photostudio_02_1k.hdr";
 // 資料變動通知：registry 沒有取消訂閱，所以只註冊一次，轉給目前掛載中的檢視器
@@ -150,7 +152,7 @@ export function mountViewer(host) {
   gtao.blendIntensity = 0.85;
   composer.addPass(gtao);
   composer.addPass(new OutputPass());
-  const useAO = () => opts.ao && camera === persp && !opts.night;
+  const useAO = () => opts.ao && camera === persp;
   /** 最終畫面：靜止時含 AO */
   const renderFinal = () => (useAO() ? composer.render() : renderer.render(scene, camera));
   const controls = new OrbitControls(persp, renderer.domElement);
@@ -211,12 +213,16 @@ export function mountViewer(host) {
   };
 
   function applyNight() {
-    for (const l of nightLights) (scene.remove(l), l.dispose && l.dispose());
+    for (const l of nightLights) {
+      scene.remove(l);
+      if (l.userData.target) scene.remove(l.userData.target);
+      if (l.dispose) l.dispose();
+    }
     nightLights = [];
     const night = opts.night;
     sun.intensity = night ? 0.04 : 2.6;
-    hemi.intensity = night ? 0.06 : 0.7;
-    amb.intensity = night ? 0.03 : 0.12;
+    hemi.intensity = night ? 0.12 : 0.7; // 夜間：補一點間接光（即時渲染沒有反彈光）
+    amb.intensity = night ? 0.06 : 0.12;
     scene.environmentIntensity = night ? 0.05 : 0.35;
     scene.background = new THREE.Color(night ? 0x161a24 : 0xeef1f5);
     // 燈光控制：依迴路／個別燈的亮度（spec.lightLevels）
@@ -237,9 +243,22 @@ export function mountViewer(host) {
       for (const L of built.lights) {
         const k = lv(L.id);
         if (k <= 0 || nightLights.length >= 24) continue;
-        const it = byId.get(L.id);
-        const p = new THREE.PointLight(cctHex((it && +it.cct) || 3000), 2.2 * k, 520, 1);
-        p.position.set(L.x, L.y, L.z);
+        const it = byId.get(L.id),
+          col = cctHex((it && +it.cct) || 3000);
+        let p;
+        if (it && DOWN_TYPES.has(it.type)) {
+          // 嵌燈、投射燈、軌道燈：往下打的聚光（約 60° 光束、柔邊），地板有光池、牆面有扇形洗牆
+          const narrow = it.type === "spot" || it.type === "trackLight";
+          p = new THREE.SpotLight(col, (narrow ? 110000 : 85000) * k, 0, narrow ? 0.42 : 0.55, 0.75, 2);
+          p.position.set(L.x, L.y, L.z);
+          p.target.position.set(L.x, 0, L.z);
+          scene.add(p.target);
+          p.userData.target = p.target;
+        } else {
+          // 吸頂燈、吊燈、立燈：全方向
+          p = new THREE.PointLight(col, 40000 * k, 0, 2);
+          p.position.set(L.x, L.y, L.z);
+        }
         p.userData.level = k;
         scene.add(p);
         nightLights.push(p);
