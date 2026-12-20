@@ -1,7 +1,9 @@
-// 寫實算圖：用 WebGPU 路徑追蹤（three-gpu-pathtracer）在同一個場景上漸進式算圖，越等越清楚
-// 需要支援 WebGPU 的瀏覽器（Chrome／Edge 113+、Safari 26+）；第一次使用才下載相關模組
+// 寫實算圖：用 WebGPU 路徑追蹤（three-gpu-pathtracer）在同一個場景上算圖，取樣到上限後用 AI 降噪（OIDN）收尾
+// 為了速度：用 CSS 像素解析度（Retina 不放大）、取樣 48 次就降噪；陽光調弱、以窗外天光為主，陰影較柔和
+// 需要支援 WebGPU 的瀏覽器（Chrome／Edge 113+、Safari 26+）；第一次使用才下載相關模組與降噪權重（約 0.6 MB）
 import { t } from "../core/i18n.js";
 
+const OIDN_WEIGHTS = "tex/oidn/rt_hdr_alb_nrm_small.tza"; // OIDN 權重（Apache 2.0，Intel）
 export const traceSupported = () => typeof navigator !== "undefined" && !!navigator.gpu;
 
 /**
@@ -11,9 +13,10 @@ export const traceSupported = () => typeof navigator !== "undefined" && !!naviga
  */
 export async function startTrace(o) {
   const { scene, camera, host, envEquirect, exposure = 0.95 } = o;
-  const [{ WebGPURenderer, ACESFilmicToneMapping }, { WebGPUPathTracer }] = await Promise.all([
+  const [{ WebGPURenderer, ACESFilmicToneMapping }, { WebGPUPathTracer, OIDNDenoiser }, oidn] = await Promise.all([
     import("three/webgpu"),
     import("three-gpu-pathtracer/webgpu"),
+    import("oidn-webgpu").catch(() => null),
   ]);
   const wrap = document.createElement("div");
   wrap.className = "v3d-trace";
@@ -25,7 +28,7 @@ export async function startTrace(o) {
     h = host.clientHeight;
   const renderer = new WebGPURenderer({ canvas, antialias: false });
   await renderer.init();
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(1); // Retina 不放大：像素少 4 倍，速度快 4 倍；降噪後依然清楚
   renderer.setSize(w, h, false);
   canvas.style.width = w + "px";
   canvas.style.height = h + "px";
@@ -36,35 +39,48 @@ export async function startTrace(o) {
   const prevEnv = scene.environment,
     prevBg = scene.background;
   if (envEquirect) scene.environment = envEquirect;
+  // 陽光（方向光）在路徑追蹤裡是無限小的光源，陰影會非常硬：調弱，讓窗外天光主導
+  const suns = [];
+  scene.traverse(l => l.isDirectionalLight && suns.push([l, l.intensity]));
+  for (const [l, i] of suns) l.intensity = i * 0.35;
 
   const pt = new WebGPUPathTracer(renderer);
-  pt.maxBounces = 6;
-  pt.maxSamples = 1024;
+  const MAX = 48;
+  pt.maxBounces = 5;
+  pt.maxSamples = MAX;
   pt.renderScale = 1;
   pt.adaptiveFrameBudget = false; // 需要 GPU 時間戳記，多數裝置沒有
+  if (oidn && OIDNDenoiser)
+    try {
+      pt.setDenoiser(new OIDNDenoiser({ initUNetFromURL: oidn.initUNetFromURL, auxWeightsUrl: OIDN_WEIGHTS }));
+    } catch (e) {
+      console.warn("降噪器無法啟動", e);
+    }
   let stopped = false,
     raf = 0,
-    samples = 0,
-    lastCount = 0;
+    done = false;
+  const t0 = performance.now();
+  const pct = v => Math.max(0, Math.min(100, Math.round(v * 100)));
   pt.addEventListener?.("progress", e => {
-    if (e.stage !== "rendering")
-      st.textContent = t("準備場景…") + (e.progress != null ? ` ${Math.round(e.progress * 100)}%` : "");
-    else if (e.samples) samples = Math.round(e.samples.avg || 0);
+    if (stopped || done) return;
+    if (e.stage === "rendering" && e.samples) {
+      const p = (e.samples.avg || 0) / MAX,
+        el = (performance.now() - t0) / 1000,
+        left = p > 0.04 ? Math.round((el / p) * (1 - p)) : null;
+      st.textContent = t("算圖中 {p}%", { p: pct(p) }) + (left != null ? t("（約剩 {s} 秒）", { s: left }) : "");
+    } else if (e.stage === "denoising") st.textContent = t("降噪中 {p}%", { p: pct(e.progress || 0) });
+    else st.textContent = t("準備場景…") + (e.progress != null ? ` ${pct(e.progress)}%` : "");
+  });
+  pt.addEventListener?.("complete", () => {
+    done = true;
+    st.textContent = t("完成（{s} 秒），可以存成圖片", { s: Math.round((performance.now() - t0) / 1000) });
   });
   await pt.setScene(scene, camera);
   const loop = now => {
     if (stopped) return;
     raf = requestAnimationFrame(loop);
     pt.renderSample();
-    if (now - lastCount > 800) {
-      lastCount = now;
-      pt.getSampleCountsAsync?.().then(c => {
-        if (c && !stopped) samples = Math.round(c.avg || 0);
-        st.textContent = pt.complete
-          ? t("完成（{n} 次取樣）", { n: samples })
-          : t("算圖中… {n} 次取樣", { n: samples });
-      });
-    }
+    void now;
   };
   raf = requestAnimationFrame(loop);
 
@@ -73,6 +89,7 @@ export async function startTrace(o) {
     stopped = true;
     cancelAnimationFrame(raf);
     scene.environment = prevEnv;
+    for (const [l, i] of suns) l.intensity = i;
     scene.background = prevBg;
     pt.dispose?.();
     renderer.dispose();

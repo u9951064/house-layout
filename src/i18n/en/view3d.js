@@ -71,8 +71,6 @@ export default {
   "準備場景…": "Preparing scene…",
   存成圖片: "Save image",
   結束算圖: "Stop render",
-  "完成（{n} 次取樣）": "Done ({n} samples)",
-  "算圖中… {n} 次取樣": "Rendering… {n} samples",
   "這個瀏覽器不支援 WebGPU，無法寫實算圖（請用最新版 Chrome、Edge 或 Safari）":
     "This browser has no WebGPU, so photoreal rendering is unavailable (use the latest Chrome, Edge or Safari)",
   "寫實算圖無法啟動：{e}": "Photoreal render failed to start: {e}",
@@ -83,4 +81,8 @@ export default {
   寫實算圖: "Photoreal render",
   "匯出 3D 模型（GLB，公尺），可在 Blender、SketchUp 開啟":
     "Export the 3D model (GLB, meters) for Blender, SketchUp, etc.",
+  "算圖中 {p}%": "Rendering {p}%",
+  "（約剩 {s} 秒）": " (about {s}s left)",
+  "降噪中 {p}%": "Denoising {p}%",
+  "完成（{s} 秒），可以存成圖片": "Done ({s}s) — ready to save",
 };
