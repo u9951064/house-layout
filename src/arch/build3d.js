@@ -255,6 +255,9 @@ function finLed3d(THREE, g, it, y, h, t) {
       m.visible = !back;
       g.add(m);
     }
+    ledGlow(THREE, g, e, y, back, cct);
+    // 圓弧段不放面光源（斜放的矩形光會在牆角投出三角形光束），由洗牆光暈呈現
+    if (e.pts.length > 2) continue;
     const mid = e.pts[Math.floor(e.pts.length / 2)],
       a = e.pts[0],
       b = e.pts[e.pts.length - 1],
@@ -272,6 +275,78 @@ function finLed3d(THREE, g, it, y, h, t) {
       cct,
     );
   }
+}
+/**
+ * 洗牆光暈：燈條把光打在牆上，從燈條往外漸淡（加法混合，夜間模式才顯示）
+ * 畫在牆面（z≈0.2，板子後方），板子本身會擋住內側，只看到板緣外的光
+ */
+function ledGlow(THREE, g, e, y, back, cct) {
+  const pts = e.pts;
+  if (pts.length < 2) return;
+  const G = back ? 45 : 32,
+    start = back ? -4 : 0.5;
+  // 每個頂點的外法線：相鄰兩段法線平均（轉角連續）
+  const segN = [];
+  for (let i = 1; i < pts.length; i++) {
+    const [x1, v1] = pts[i - 1],
+      [x2, v2] = pts[i],
+      L = Math.hypot(x2 - x1, v2 - v1) || 1;
+    let nx = (v2 - v1) / L,
+      nv = -(x2 - x1) / L;
+    if (nx * e.n[0] + nv * e.n[1] < 0) ((nx = -nx), (nv = -nv));
+    segN.push([nx, nv]);
+  }
+  const vn = pts.map((_, i) => {
+    const a = segN[Math.max(0, i - 1)],
+      b = segN[Math.min(segN.length - 1, i)];
+    const x = a[0] + b[0],
+      v = a[1] + b[1],
+      L = Math.hypot(x, v) || 1;
+    return [x / L, v / L];
+  });
+  const rows = [
+    [start, 1],
+    [start + G * 0.22, 0.42],
+    [start + G * 0.55, 0.12],
+    [start + G, 0],
+  ];
+  const col = new THREE.Color(cctHex(cct));
+  const pos = [],
+    clr = [],
+    idx = [];
+  pts.forEach(([x, v], i) => {
+    for (const [d, f] of rows) {
+      pos.push(x + vn[i][0] * d, y + v + vn[i][1] * d, 0.2);
+      clr.push(col.r * f, col.g * f, col.b * f);
+    }
+  });
+  const R = rows.length;
+  for (let i = 1; i < pts.length; i++)
+    for (let r = 1; r < R; r++) {
+      const a = (i - 1) * R + r - 1,
+        b = i * R + r - 1;
+      idx.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(clr, 3));
+  geo.setIndex(idx);
+  const m = new THREE.Mesh(
+    geo,
+    new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+  );
+  m.castShadow = m.receiveShadow = false;
+  m.visible = false; // 夜間模式才顯示
+  m.userData.decorGlow = true;
+  m.userData.ownMat = true;
+  m.renderOrder = 2;
+  g.add(m);
 }
 const withLed = f => (it, ctx) => {
   const g = f(it, ctx);

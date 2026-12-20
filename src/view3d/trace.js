@@ -49,7 +49,7 @@ export async function startTrace(o) {
   const points = [];
   scene.traverse(l => l.isPointLight && points.push([l, l.intensity, l.decay, l.distance]));
   for (const [l] of points) {
-    l.intensity = POINT_INTENSITY;
+    l.intensity = POINT_INTENSITY * (l.userData.level ?? 1);
     l.decay = 2;
     l.distance = 0;
   }

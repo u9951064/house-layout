@@ -11,7 +11,7 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RectAreaLightUniformsLib } from "three/addons/lights/RectAreaLightUniformsLib.js";
 import { cctHex } from "../shapes/decor.js";
 import { t } from "../core/i18n.js";
-import { state } from "../core/store.js";
+import { S, state } from "../core/store.js";
 import { esc, toast } from "../core/dom.js";
 import { commit } from "../core/history.js";
 import { renderItems } from "../canvas/items.js";
@@ -20,8 +20,9 @@ import { LAYERS, onChange } from "../ext/registry.js";
 import { spec } from "../ext/heights.js";
 import { addFabricDetail, getMat, openMatPicker, threeMaterial } from "../materials/index.js";
 import { paletteKit } from "../materials/palette.js";
+import { itemIdOf, levelFor, lightGroups } from "./lighting.js";
 import { download, safeName, stamp } from "../io/file.js";
-import { dname } from "../project/project.js";
+import { curDesign, dname } from "../project/project.js";
 import { makeMats } from "./kit.js";
 import { buildScene, disposeTree } from "./scene.js";
 
@@ -198,6 +199,7 @@ export function mountViewer(host) {
     applyNight();
     applyVisibility();
     lastSel = undefined;
+    if (typeof renderLights === "function" && lightBox && !lightBox.hidden) renderLights();
     if (first) setMode(opts.mode, true);
     dirty = true;
     expose();
@@ -217,26 +219,47 @@ export function mountViewer(host) {
     amb.intensity = night ? 0.03 : 0.12;
     scene.environmentIntensity = night ? 0.05 : 0.35;
     scene.background = new THREE.Color(night ? 0x161a24 : 0xeef1f5);
+    // 燈光控制：依迴路／個別燈的亮度（spec.lightLevels）
+    const sp = spec(),
+      byId = new Map(state.items.map(it => [it.id, it]));
+    const lv = id => (byId.has(id) ? levelFor(sp, byId.get(id)) : 1);
+    if (built)
+      built.group.traverse(o => {
+        if (o.userData.decorGlow || o.userData.decorLed) {
+          const k = lv(itemIdOf(o));
+          if (o.userData.decorGlow) {
+            o.visible = night && k > 0;
+            o.material.color.setScalar(k);
+          } else o.visible = k > 0;
+        }
+      });
     if (night && built) {
-      for (const L of built.lights.slice(0, 24)) {
-        const p = new THREE.PointLight(0xffd59a, 2.2, 520, 1);
+      for (const L of built.lights) {
+        const k = lv(L.id);
+        if (k <= 0 || nightLights.length >= 24) continue;
+        const it = byId.get(L.id);
+        const p = new THREE.PointLight(cctHex((it && +it.cct) || 3000), 2.2 * k, 520, 1);
         p.position.set(L.x, L.y, L.z);
+        p.userData.level = k;
         scene.add(p);
         nightLights.push(p);
       }
-      // 裝飾燈（LED 燈條、間接照明）：依標記建立面光源，模擬洗牆、洗地、打天花的光暈
+      // 裝飾燈（LED 燈條、間接照明）：依標記建立面光源，補一點打到房間的光（洗牆光暈另外畫在牆上）
       const marks = [];
       built.group.traverseVisible(o => o.userData.decorLight && marks.length < 48 && marks.push(o));
       if (marks.length && !rectLibReady) (RectAreaLightUniformsLib.init(), (rectLibReady = true));
       const wp = new THREE.Vector3(),
         wq = new THREE.Quaternion();
       for (const o of marks) {
+        const k = lv(itemIdOf(o));
+        if (k <= 0) continue;
         const d = o.userData.decorLight;
-        const l = new THREE.RectAreaLight(cctHex(d.cct || 3000), 6 * (d.power || 1), d.w, d.h);
+        const l = new THREE.RectAreaLight(cctHex(d.cct || 3000), 3 * (d.power || 1) * k, d.w, d.h);
         o.getWorldPosition(wp);
         o.getWorldQuaternion(wq);
         l.position.copy(wp);
         l.quaternion.copy(wq);
+        l.userData.level = k;
         scene.add(l);
         nightLights.push(l);
       }
@@ -761,6 +784,95 @@ export function mountViewer(host) {
       toast(t("寫實算圖無法啟動：{e}", { e: e.message || e }));
     }
   });
+  // —— 燈光面板：依迴路／個別燈調整亮度 ——
+  const lightBox = host.querySelector(".v3d-lights");
+  function lightIds() {
+    const ids = new Set(built ? built.lights.map(l => l.id) : []);
+    if (built)
+      built.group.traverse(o => {
+        if (o.userData.decorLight || o.userData.decorLed) {
+          const id = itemIdOf(o);
+          if (id != null) ids.add(id);
+        }
+      });
+    return [...ids];
+  }
+  function setLevel(key, v, final) {
+    state.spec = state.spec || {};
+    state.spec.lightLevels = { ...(state.spec.lightLevels || {}), [key]: v };
+    if (!opts.night) {
+      opts.night = true;
+      saveOpts();
+      syncToolbar();
+    }
+    applyNight();
+    if (final) {
+      if (S.PROJ) curDesign().spec = state.spec;
+      commit();
+    }
+  }
+  function renderLights() {
+    if (lightBox.hidden) return;
+    const lv = spec().lightLevels || {},
+      g = lightGroups(state.items, lightIds());
+    const row = (key, label) => {
+      const v = Math.round((lv[key] ?? 1) * 100);
+      return `<div class="lrow"><label><input type="checkbox" data-lk="${esc(key)}" ${v > 0 ? "checked" : ""}> ${esc(label)}</label><input type="range" min="0" max="100" step="5" value="${v}" data-lr="${esc(key)}"><span class="lv">${v}%</span></div>`;
+    };
+    lightBox.innerHTML =
+      `<div class="lhead"><b>💡 ${t("燈光")}</b><span class="muted">${t("夜間模式")}</span><button class="tb" data-lx>✕</button></div>` +
+      (g.circuits.length
+        ? `<div class="lsec">${t("迴路")}</div>` +
+          g.circuits.map(c => row(c.key, t("{c}（{n} 盞）", { c: c.key, n: c.items.length }))).join("")
+        : "") +
+      (g.singles.length
+        ? `<div class="lsec">${t("未接迴路")}</div>` +
+          g.singles.map(x => row(x.key, x.item.label || x.item.name || x.item.type)).join("")
+        : "") +
+      (g.circuits.length || g.singles.length ? "" : `<p class="muted">${t("這個方案沒有燈具")}</p>`) +
+      `<div class="lact"><button class="tb" data-lall="1">${t("全部開燈")}</button><button class="tb" data-lall="0">${t("全部關燈")}</button></div>`;
+    lightBox.querySelector("[data-lx]").onclick = () => {
+      lightBox.hidden = true;
+    };
+    lightBox.querySelectorAll("input[data-lr]").forEach(r => {
+      const lab = r.nextElementSibling,
+        cb = r.parentNode.querySelector("input[data-lk]");
+      r.oninput = () => {
+        lab.textContent = r.value + "%";
+        cb.checked = +r.value > 0;
+        setLevel(r.dataset.lr, +r.value / 100, false);
+      };
+      r.onchange = () => setLevel(r.dataset.lr, +r.value / 100, true);
+    });
+    lightBox.querySelectorAll("input[data-lk]").forEach(cb => {
+      cb.onchange = () => {
+        const prev = lv[cb.dataset.lk];
+        setLevel(cb.dataset.lk, cb.checked ? (prev > 0 ? prev : 1) : 0, true);
+        renderLights();
+      };
+    });
+    lightBox.querySelectorAll("[data-lall]").forEach(b => {
+      b.onclick = () => {
+        state.spec = state.spec || {};
+        const all = {};
+        for (const c of g.circuits) all[c.key] = +b.dataset.lall;
+        for (const x of g.singles) all[x.key] = +b.dataset.lall;
+        state.spec.lightLevels = { ...(state.spec.lightLevels || {}), ...all };
+        setLevel(Object.keys(all)[0] || "_", +b.dataset.lall, true);
+        renderLights();
+      };
+    });
+  }
+  on("#v3Lights", "click", () => {
+    lightBox.hidden = !lightBox.hidden;
+    if (!lightBox.hidden && !opts.night) {
+      opts.night = true;
+      saveOpts();
+      syncToolbar();
+      applyNight();
+    }
+    renderLights();
+  });
   // —— 匯出 GLB（給 Blender、SketchUp 等）——
   on("#v3Glb", "click", async () => {
     toast(t("正在匯出 3D 模型…"));
@@ -906,9 +1018,10 @@ function toolbarHTML(o) {
     <span class="tsep"></span>
     <button class="tb" id="v3Brush" title="${t("材質刷：選一個材質後點牆面、地板、天花或物件套用")}"></button>
     <button class="tb" id="v3Shot" title="${t("把目前畫面存成 PNG")}">📷 ${t("匯出圖片")}</button>
+    <button class="tb" id="v3Lights" title="${t("依迴路調整燈光開關與亮度（夜間模式）")}">💡 ${t("燈光")}</button>
     <button class="tb" id="v3Trace" title="${t("用路徑追蹤算出接近照片的畫面（需要 WebGPU，越等越清楚）")}">✨ ${t("寫實算圖")}</button>
     <button class="tb" id="v3Glb" title="${t("匯出 3D 模型（GLB，公尺），可在 Blender、SketchUp 開啟")}">📦 GLB</button>
   </div>
-  <div class="v3d-stage"><div class="v3d-hint"></div></div>
+  <div class="v3d-stage"><div class="v3d-hint"></div><div class="v3d-lights" hidden></div></div>
 </div>`;
 }

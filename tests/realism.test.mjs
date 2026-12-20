@@ -107,3 +107,30 @@ test("房間範圍：牆圍出的房間、面積坪數、點所在房間；沒�
   assert.ok(open.rooms[0].open);
   assert.equal(roomAt(open, 120, 90), "X");
 });
+
+test("燈光控制：依迴路分組、沒有迴路的燈各自一組；亮度預設全亮", async () => {
+  const { levelFor, lightGroups, lightKey } = await import("../src/view3d/lighting.js");
+  const items = [
+    { id: 1, circuit: "L2" },
+    { id: 2, circuit: "L10" },
+    { id: 3, circuit: "L2" },
+    { id: 4 },
+    { id: 5 }, // 不發光
+  ];
+  const g = lightGroups(items, [1, 2, 3, 4]);
+  assert.deepEqual(
+    g.circuits.map(c => [c.key, c.items.length]),
+    [
+      ["L2", 2],
+      ["L10", 1],
+    ],
+  );
+  assert.deepEqual(
+    g.singles.map(s => s.key),
+    ["#4"],
+  );
+  assert.equal(lightKey(items[0]), "L2");
+  assert.equal(levelFor({}, items[0]), 1);
+  assert.equal(levelFor({ lightLevels: { L2: 0.3 } }, items[2]), 0.3);
+  assert.equal(levelFor({ lightLevels: { "#4": 0 } }, items[3]), 0);
+});

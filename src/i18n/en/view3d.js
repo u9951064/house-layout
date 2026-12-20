@@ -85,4 +85,12 @@ export default {
   "（約剩 {s} 秒）": " (about {s}s left)",
   "降噪中 {p}%": "Denoising {p}%",
   "完成（{s} 秒），可以存成圖片": "Done ({s}s) — ready to save",
+  "依迴路調整燈光開關與亮度（夜間模式）": "Switch and dim lights by circuit (night mode)",
+  燈光: "Lighting",
+  迴路: "Circuits",
+  "{c}（{n} 盞）": "{c} ({n} lights)",
+  未接迴路: "No circuit",
+  這個方案沒有燈具: "No light fixtures in this design",
+  全部開燈: "All on",
+  全部關燈: "All off",
 };
