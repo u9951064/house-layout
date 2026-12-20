@@ -92,4 +92,5 @@ export default {
   尺寸標註線: "Dimension line",
   文字標籤: "Text label",
   移動摺疊餐桌: "Rolling folding table",
+  "螢幕手臂＋24 吋螢幕": 'Monitor arm + 24" monitor',
 };

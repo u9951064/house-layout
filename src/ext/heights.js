@@ -59,6 +59,7 @@ export const H3D = {
   trash: [60, 0],
   desk: [75, 0],
   deskLift: [75, 0],
+  monitorArm: [55, 75], // 放在桌面上
   deskFixed: [75, 0],
   deskL: [75, 0],
   chair: [110, 0],

@@ -577,6 +577,24 @@ const GEN = {
   trash: (g, w, d, h, it, c, m) => c.K.cyl(g, w / 2, 0, d / 2, w / 2, h, m || c.M.steel, d / 2),
   desk: (g, w, d, h, it, c, m) => table(g, c, w, d, h, m || c.M.white, 2.5),
   deskFixed: (g, w, d, h, it, c, m) => table(g, c, w, d, h, m || c.M.wood, 3),
+  monitorArm(g, w, d, h, it, c, m) {
+    // 局部原點＝桌面（離地高由 itemElev 處理）；z=0 是桌子後緣（夾具），螢幕朝 +z（坐的人）
+    const { K, M } = c;
+    const arm = m || M.black,
+      cx = w / 2,
+      zs = d - 6; // 螢幕正面
+    K.soft(g, cx - 4.5, -7, -1.5, 9, 11, 7, arm, { r: 0.8, seg: 3 }); // C 型夾具（夾住桌板）
+    K.cyl(g, cx, 0, 2, 1.7, 42, arm); // 立柱
+    // 兩段手臂（氣壓式）：從立柱上方往前伸到螢幕背後
+    const a1 = K.soft(g, cx - 1.6, 33, 2, 3.2, 3.6, (zs - 14) / 2 + 2, arm, { r: 1.2, seg: 4 });
+    a1.rotation.x = 0.12;
+    K.cyl(g, cx, 28, (zs - 14) / 2 + 3, 1.9, 7, arm);
+    K.soft(g, cx - 1.6, 28.5, (zs - 14) / 2 + 3, 3.2, 3.4, (zs - 14) / 2 + 1, arm, { r: 1.2, seg: 4 });
+    K.soft(g, cx - 6, 23, zs - 11, 12, 12, 2, arm, { r: 0.8, seg: 3 }); // VESA 背板
+    // 螢幕：24 吋 16:9（53×30 cm 顯示區）、窄邊框、機身約 4 cm 厚
+    K.soft(g, 0, 13, zs - 4, w, 33, 3.8, M.black, { r: 1, seg: 4 });
+    K.boxAt(g, 0.8, 13.8, zs - 0.25, w - 1.6, 31.4, 0.3, M.screen);
+  },
   deskLift(g, w, d, h, it, c, m) {
     const { K, M } = c;
     K.boxAt(g, 0, h - 3, 0, w, 3, d, m || M.wood);
