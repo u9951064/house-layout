@@ -189,6 +189,12 @@ export const DRAW = {
     R(g, w / 2 - Math.min(30, w * 0.25), 4, Math.min(60, w * 0.5), 3, "f");
     chairSym(g, w / 2 - 26, d - 6, 52, 50, "S");
   },
+  monitorArm(g, w, d) {
+    // 後緣的夾具、手臂、前方的螢幕
+    R(g, w / 2 - 4, 0, 8, 6, "f");
+    L(g, w / 2, 6, w / 2, d - 9);
+    R(g, 0, d - 9, w, 4, "f");
+  },
   deskLift(g, w, d) {
     R(g, 0, 0, w, d);
     L(g, 10, 4, 10, d - 4, "d");

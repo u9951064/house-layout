@@ -149,16 +149,30 @@ test("3D：圓角板件、燈條標記與夜間模式面光源", async () => {
     window.__fp3d.built.group.traverse(o => o.userData.decorLight && marks++);
     return marks;
   });
-  // 牆板側邊燈條 3 段＋電視櫃底部燈條 1 段
-  assert.ok(n >= 4, "markers " + n);
+  // 至少有電視櫃底部燈條；牆板燈條的直線段也有標記（圓弧段改由洗牆光暈呈現，不放面光源）
+  assert.ok(n >= 1, "markers " + n);
   await page.locator("#v3Night").check();
   await page.waitForTimeout(300);
-  const lights = await ev(() => {
-    let k = 0;
-    window.__fp3d.scene.traverse(o => o.isRectAreaLight && k++);
-    return k;
+  const r = await ev(() => {
+    let k = 0,
+      glow = 0;
+    window.__fp3d.scene.traverse(o => {
+      if (o.isRectAreaLight) k++;
+      if (o.userData.decorGlow && o.visible) glow++;
+    });
+    return { k, glow };
   });
-  assert.ok(lights >= 4, "rect lights " + lights);
+  assert.equal(r.k, Math.min(n, 48), "每個燈條標記在夜間都有面光源");
+  await page.locator("#v3Night").uncheck();
+  await page.waitForTimeout(200);
+  const glowDay = await ev(() => {
+    let g = 0;
+    window.__fp3d.scene.traverse(o => o.userData.decorGlow && o.visible && g++);
+    return g;
+  });
+  assert.equal(glowDay, 0, "白天不顯示洗牆光暈");
+  await page.locator("#v3Night").check();
+  await page.waitForTimeout(100);
   await page.locator("#v3Night").uncheck();
 });
 

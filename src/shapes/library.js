@@ -76,6 +76,8 @@ export const LIB = [
       { type: "deskFixed", name: t("固定書桌"), w: 160, d: 60 },
       { type: "deskL", name: t("L 型書桌"), w: 160, d: 140 },
       { type: "chair", name: t("辦公椅"), w: 55, d: 55 },
+      // 夾在桌子後緣的單螢幕手臂＋24 吋 16:9 螢幕（約 54×32 cm），放在桌面上（離地＝桌高 75）
+      { type: "monitorArm", name: t("螢幕手臂＋24 吋螢幕"), w: 54, d: 28 },
       { type: "bookshelf", name: t("書櫃"), w: 120, d: 35 },
       { type: "drawer", name: t("活動抽屜櫃"), w: 40, d: 50 },
     ],
