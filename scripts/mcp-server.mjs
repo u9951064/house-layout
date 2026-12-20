@@ -185,6 +185,13 @@ const TOOLS = [
       metal: num.optional(),
       opacity: num.optional(),
       code: z.string().optional().describe("規格／色號文字"),
+      texture: z
+        .string()
+        .optional()
+        .describe(
+          "3D 真實掃描貼圖（顏色仍依 color 調色）：laminate_floor_02 oak_wood_planks herringbone_parquet marble_01 long_white_tiles concrete_floor_01 oak_veneer_01 grey_oak_veneer_01 mocha_oak_veneer european_walnut_veneer_04 plaster_grey_04 white_stucco rough_linen curly_teddy_natural brown_leather；none 停用。不指定時依 pattern 自動挑（wood 木皮、plank 木地板、concrete 礦物塗料、fabric 布紋）",
+        ),
+      texture_size: num.optional().describe("貼圖一張代表的實際尺寸 cm（預設用掃描時的實際尺寸）"),
     },
   },
   {
@@ -240,6 +247,26 @@ const TOOLS = [
     description:
       "設定某面牆某一面的材質（face 1 或 -1，見 get_state 的 walls[].faces）。material 為 null 表示回到預設。",
     input: { wall: num, face: z.union([z.literal(1), z.literal(-1)]), material: z.string().nullable() },
+  },
+  {
+    name: "list_palettes",
+    title: "列出配色方案",
+    description:
+      "列出內建配色方案（風格）與每個材質角色對應的材質：floor wall ceiling skirt feature cabDoor cabBody counter handle roomDoor frame fabric furnWood accent。也回傳目前方案用的配色。",
+    input: {},
+  },
+  {
+    name: "apply_palette",
+    title: "套用配色方案",
+    description:
+      '把配色方案一次套用到全屋或單一房間（room＝get_state 的 rooms[].n）。預設只改沒被手動指定的材質（空值、元件預設值、或等於上一個方案的值）；overwrite true 連手動指定的也換。dry true 只預覽會改幾處。roles 可覆寫個別角色的材質，例如 { cabDoor: "custom-…" }。可用 undo 復原。',
+    input: {
+      palette: z.string().describe("方案 id：muji japandi nordic modern luxe industrial walnut"),
+      room: z.string().optional(),
+      overwrite: z.boolean().optional(),
+      dry: z.boolean().optional(),
+      roles: z.record(z.string(), z.string()).optional(),
+    },
   },
   {
     name: "edit_base",
@@ -344,11 +371,14 @@ const TOOLS = [
     name: "screenshot",
     title: "截圖查看結果",
     description:
-      "把目前方案畫成圖片回傳，用來檢查結果。view：plan（平面，可指定 plan 圖面別 layout|floor|ceiling|light|power|hvac|all；doors 0 或 hide 不畫門片開門弧線；simple 另外隱藏櫃體內部線條與物件文字）、3d（camera iso|front|back|left|right|top，doors 0~1 門片開啟程度）、elevation（指定 wall、face）、cabinet（指定 cabinet_id，doors closed|open）。",
+      "把目前方案畫成圖片回傳，用來檢查結果。view：plan（平面，可指定 plan 圖面別 layout|floor|ceiling|light|power|hvac|all；doors 0 或 hide 不畫門片開門弧線；simple 另外隱藏櫃體內部線條與物件文字）、3d（camera iso|front|back|left|right|top，doors 0~1 門片開啟程度；或給 eye、target＝[平面 x, 平面 y, 離地高 cm] 做室內透視，fov 視角度數，例如 eye [480,640,158] 看向 [300,800,110]）、elevation（指定 wall、face）、cabinet（指定 cabinet_id，doors closed|open）。",
     input: {
       view: z.enum(["plan", "3d", "elevation", "cabinet"]),
       plan: z.string().optional(),
       camera: z.string().optional(),
+      eye: z.array(num).length(3).optional(),
+      target: z.array(num).length(3).optional(),
+      fov: num.optional(),
       doors: z.union([num, z.string()]).optional(),
       wall: num.optional(),
       face: z.union([z.literal(1), z.literal(-1)]).optional(),

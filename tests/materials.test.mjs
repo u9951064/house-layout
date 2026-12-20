@@ -136,7 +136,8 @@ test("3D 材質與 SVG 圖樣不會出錯，且會快取", async () => {
       class Mat {
         constructor(o) {
           Object.assign(this, o);
-          this.color = { setStyle() {} };
+          this.color = { setStyle() {}, setRGB() {} };
+          this.normalScale = { set() {} };
           this.userData = {};
         }
       }
@@ -146,9 +147,19 @@ test("3D 材質與 SVG 圖樣不會出錯，且會快取", async () => {
           this.repeat = { set: (x, y) => (this.rep = [x, y]) };
         }
       }
+      class Loader {
+        load(url, ok) {
+          const tx = new Tex(url);
+          setTimeout(() => ok && ok(tx), 0);
+          return tx;
+        }
+      }
       THREE = {
         MeshStandardMaterial: Mat,
         CanvasTexture: Tex,
+        TextureLoader: Loader,
+        LinearSRGBColorSpace: "linear",
+        NoColorSpace: "",
         RepeatWrapping: 1,
         SRGBColorSpace: "srgb",
         DoubleSide: 2,

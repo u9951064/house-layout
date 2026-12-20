@@ -63,6 +63,15 @@ S.PROJ.materials                                 // 專案共用的自訂材質
 - `openMatPicker({ value, cats, title })` → `Promise<id|null>`
 - `matFieldHTML(key, id, label)`、`bindMatField(root, key, cats, onPick)`：屬性面板裡的材質欄位
 
+### 寫實化
+- **真實掃描貼圖**（`pbr.js`、`tex/pbr/`，CC0，見 `tex/CREDITS.md`）：顏色／法線／粗糙度三張貼圖。`pbrFor(m)` 依 `m.tex`、材質 id 或圖樣（plank 木地板、wood 木皮、concrete 礦物塗料、fabric 布紋）自動挑；貼圖只提供細節，3D 會乘上色調讓平均色＝`m.color`（`pbrTint`），所以同一張木紋可以當白橡、胡桃、灰木紋。乳膠漆、天花只加細微凹凸（`detail`）。`m.tex = "none"` 停用、`m.texSize` 改貼圖實際尺寸。
+- **推導凹凸**（`derive.js`）：程序化圖樣與照片材質依亮度產生法線貼圖；磁磚、磚、板材類用「縫線模式」只讓縫凹下。照片材質預設無縫化（`m.seamless === false` 關閉）。
+- **cm UV**（`shapes/uv.js`）：`boxUV(THREE, geom, { grain, seed })`、`cmBox(...)`；櫃體板件依 `grain`（V 直紋／H 橫紋）旋轉 UV，並依櫃體＋板件位置偏移，相鄰門片紋理不同。
+- **光線**：室內 HDR 環境光（`tex/env/`）、GTAO 環境遮蔽（鏡頭停下來才算，只在透視相機）、PCF 柔邊陰影。
+- **配色方案**（`palette.js`、`palette-ui.js`）：材質角色（floor wall ceiling skirt feature cabDoor cabBody counter handle roomDoor frame fabric furnWood accent）→ 材質 id。`applyPalette(pal, { room, overwrite, dry })` 只改沒被手動指定的值（空值、元件預設、或等於上一個方案）；方案存在 `spec.palette`、`spec.paletteRoles`，沒有指定材質的家具用 `paletteKit` 跟著方案。
+- **房間範圍**（`model/rooms.js`）：牆（門窗開口視為封閉）畫進 5 cm 網格，從房名點填滿；`roomsOf(base)` 回傳面積（m²、坪），`roomAt(info, x, y)` 查點所在房間。
+- **匯出與算圖**（`view3d/export3d.js`、`view3d/trace.js`）：GLB（公尺；物件名「圖層|id|名稱」；門軸／拉門門片有 `userData.door` 動畫標記；燈具清單在場景 extras）；寫實算圖用 WebGPU 路徑追蹤（three-gpu-pathtracer），需要支援 WebGPU 的瀏覽器。
+
 ## 模組分工
 | 模組 | 內容 |
 |---|---|

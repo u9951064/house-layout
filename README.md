@@ -14,7 +14,8 @@
 - **同一比例（公分）**：比例尺、量測工具、1 cm 吸附格線，方便評估空間感。
 - **存檔與匯出**：專案檔（.json，含底圖）可再次開啟；匯出 PNG 或 1:50 實際尺寸的 SVG。
 - **3D 與施工圖**（範例「方案 C」示範）：
-  - **3D 檢視**（three.js）：環繞／俯視／漫遊、剖切、隱藏天花、夜間模式、門片與櫃門開關、材質刷、匯出圖片。
+  - **3D 檢視**（three.js）：環繞／俯視／漫遊、剖切、隱藏天花、夜間模式、門片與櫃門開關、材質刷、匯出圖片；真實掃描材質（木地板、木皮、灰泥、布料、皮革）、室內 HDR 環境光與環境遮蔽、軟包沙發床椅；**寫實算圖**（WebGPU 路徑追蹤）與 **GLB 匯出**（Blender、SketchUp）。
+  - **配色方案**：日式無印、Japandi、北歐、現代黑白灰、輕奢、工業風、暖木胡桃一鍵套用到全屋或單一房間，保留手動指定的材質；房間面積依牆線自動計算。
   - **圖面別**：平面配置圖、地坪材質圖、天花板圖（RCP）、燈具開關迴路圖、插座弱電配置圖、空調全熱交換風管圖。
   - **立面圖**：選牆面自動產生，可直接拖曳物件、加尺寸／文字／材質標示；櫃門可切換開關。
   - **系統櫃／木作櫃**：參數化分格、門抽、檯面與材質，櫃體工程圖（關門／開門／剖面）、裁切清單、五金清單。
@@ -37,7 +38,7 @@ Claude ⇄ MCP（stdio 或 HTTP）⇄ scripts/mcp-server.mjs ⇄ WebSocket（僅
 2. 在網頁「設計 → 🤖 連線 Claude（MCP）」按「連線」（或網址加 `?mcp=1`）。
 3. 對 Claude 說需求，例如「把客廳電視櫃改成 240 公分、加六盞嵌燈接同一個開關，畫好給我看 3D」。
 
-工具：`get_state`、`get_catalog`、`list_materials`、`add_items`、`update_items`、`delete_items`、`draw_run`、`set_spec`、`set_wall_finish`、`edit_base`、`designs`、`screenshot`（平面／3D／立面／櫃體圖片）、`show`、`get_schedule`、`get_cabinet`、`undo`、`redo`。
+工具：`get_state`、`get_catalog`、`list_materials`、`add_items`、`update_items`、`delete_items`、`draw_run`、`set_spec`、`set_wall_finish`、`list_palettes`、`apply_palette`、`edit_base`、`designs`、`screenshot`（平面／3D／立面／櫃體圖片）、`show`、`get_schedule`、`get_cabinet`、`undo`、`redo`。
 
 > 隱私：連線後 Claude 會讀到目前專案（含底圖格局）並送到 Anthropic 處理；不按「連線」就不會傳送。WebSocket 只綁定 127.0.0.1，並只接受 localhost 與 house-layout.tinycloud.tw 的網頁連線。
 

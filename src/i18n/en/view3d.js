@@ -35,6 +35,9 @@ export default {
   "視線前方的牆自動隱藏（娃娃屋檢視）": "Hide walls between the camera and the room (dollhouse view)",
   夜間模式: "Night mode",
   陰影: "Shadows",
+  擬真陰影: "Ambient occlusion",
+  "環境遮蔽：角落、櫃底與溝縫的接觸陰影（鏡頭停下來時計算）":
+    "Ambient occlusion: contact shadows in corners, under cabinets and in grooves (computed when the camera stops)",
   房間名稱: "Room names",
   牆高: "Wall height",
   到天花板: "To ceiling",
@@ -65,4 +68,29 @@ export default {
     "Top: drag to pan, scroll to zoom; click an object to edit it on the right",
   "環繞：左鍵拖曳旋轉、右鍵平移、滾輪縮放；雙擊聚焦；點選物件可在右側編輯":
     "Orbit: drag to rotate, right-drag to pan, scroll to zoom; double-click to focus; click an object to edit it on the right",
+  "準備場景…": "Preparing scene…",
+  存成圖片: "Save image",
+  結束算圖: "Stop render",
+  "這個瀏覽器不支援 WebGPU，無法寫實算圖（請用最新版 Chrome、Edge 或 Safari）":
+    "This browser has no WebGPU, so photoreal rendering is unavailable (use the latest Chrome, Edge or Safari)",
+  "寫實算圖無法啟動：{e}": "Photoreal render failed to start: {e}",
+  "正在匯出 3D 模型…": "Exporting 3D model…",
+  "已匯出 GLB：{n} 個物件、{l} 盞燈": "Exported GLB: {n} objects, {l} lights",
+  "用路徑追蹤算出接近照片的畫面（需要 WebGPU，越等越清楚）":
+    "Path-trace a near-photographic image (needs WebGPU; it sharpens the longer you wait)",
+  寫實算圖: "Photoreal render",
+  "匯出 3D 模型（GLB，公尺），可在 Blender、SketchUp 開啟":
+    "Export the 3D model (GLB, meters) for Blender, SketchUp, etc.",
+  "算圖中 {p}%": "Rendering {p}%",
+  "（約剩 {s} 秒）": " (about {s}s left)",
+  "降噪中 {p}%": "Denoising {p}%",
+  "完成（{s} 秒），可以存成圖片": "Done ({s}s) — ready to save",
+  "依迴路調整燈光開關與亮度（夜間模式）": "Switch and dim lights by circuit (night mode)",
+  燈光: "Lighting",
+  迴路: "Circuits",
+  "{c}（{n} 盞）": "{c} ({n} lights)",
+  未接迴路: "No circuit",
+  這個方案沒有燈具: "No light fixtures in this design",
+  全部開燈: "All on",
+  全部關燈: "All off",
 };

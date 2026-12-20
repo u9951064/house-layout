@@ -15,7 +15,9 @@ import { itemElev, itemH, spec, SPEC_DEFAULTS } from "../ext/heights.js";
 import { layerOf } from "../ext/plans.js";
 import { setPlan, setView } from "../ext/views.js";
 import { EXT } from "../ext/registry.js";
-import { allMats } from "../materials/index.js";
+import { allMats, texturesPending } from "../materials/index.js";
+import { PBR } from "../materials/pbr.js";
+import { roomsOf } from "../model/rooms.js";
 
 const r1 = v => Math.round(v * 10) / 10;
 const CORE_KEYS = new Set(["id", "type", "label", "x", "y", "w", "d", "rot", "z", "flip", "h", "elev", "locked"]);
@@ -116,6 +118,8 @@ export function get_state({ include_items = true, include_base = true } = {}) {
     spec: spec(),
     bounds: B.bounds && { x: B.bounds.x, y: B.bounds.y, w: B.bounds.w, h: B.bounds.h },
     counts: { walls: (B.walls || []).length, items: state.items.length },
+    // 房間範圍（牆圍起來的區域）與自動計算的面積；open＝沒有封閉（面積無法計算）
+    rooms: roomsOf(B).rooms.map(r => ({ n: r.n, m2: r.m2, ping: r.ping, open: r.open, bbox: r.bbox })),
   };
   if (include_base)
     out.base = {
@@ -194,6 +198,12 @@ export function add_material(a) {
   };
   if (tw) Object.assign(m, { tw, th });
   if (a.grout) m.grout = a.grout;
+  if (a.texture) {
+    if (a.texture !== "none" && !PBR[a.texture])
+      throw new Error(`沒有這個貼圖：${a.texture}（可用：${Object.keys(PBR).join("、")}）`);
+    m.tex = a.texture;
+  }
+  if (a.texture_size) m.texSize = +a.texture_size;
   const list = (S.PROJ.materials || []).slice(),
     i = list.findIndex(x => x.id === m.id);
   if (i >= 0) list[i] = m;
@@ -277,6 +287,38 @@ export function set_spec({ patch }) {
   if (S.PROJ) curDesign().spec = state.spec;
   done();
   return { spec: spec(), unknownKeys: bad.length ? bad : undefined };
+}
+export async function list_palettes() {
+  const { PALETTES } = await import("../materials/palette.js");
+  const { getMat } = await import("../materials/index.js");
+  return {
+    current: (state.spec || {}).palette || null,
+    palettes: PALETTES.map(p => ({
+      id: p.id,
+      name: p.name,
+      note: p.note,
+      roles: Object.fromEntries(Object.entries(p.roles).map(([k, v]) => [k, `${v}（${getMat(v).name}）`])),
+    })),
+  };
+}
+export async function apply_palette({ palette, room, overwrite, dry, roles }) {
+  needBase();
+  const { PALETTES, applyPalette } = await import("../materials/palette.js");
+  const base = PALETTES.find(p => p.id === palette);
+  if (!base) throw new Error(`沒有這個配色方案：${palette}（可用：${PALETTES.map(p => p.id).join("、")}）`);
+  if (roles) {
+    const bad = Object.values(roles).filter(id => !allMats().some(m => m.id === id));
+    if (bad.length) throw new Error(`沒有這些材質：${bad.join("、")}（請用 list_materials）`);
+  }
+  if (room && !roomsOf(S.BASE).rooms.some(r => r.n === room))
+    throw new Error(`沒有這個房間：${room}（get_state 的 rooms）`);
+  const pal = { ...base, roles: { ...base.roles, ...(roles || {}) } };
+  const r = applyPalette(pal, { room: room || null, overwrite: !!overwrite, dry: !!dry });
+  if (!dry) {
+    if (S.PROJ) curDesign().spec = state.spec;
+    done();
+  }
+  return { palette: pal.id, room: room || "全屋", ...r };
 }
 export function set_wall_finish({ wall, face, material }) {
   needBase();
@@ -488,12 +530,16 @@ export async function screenshot(a) {
     if (!v) throw new Error("3D 檢視無法啟動（瀏覽器可能不支援 WebGL）");
     if (a.doors != null && v.setDoors) v.setDoors(+a.doors);
     await v.rebuild?.();
-    if (a.camera === "top") v.setMode?.("top", true);
+    if (Array.isArray(a.eye) && Array.isArray(a.target)) v.look?.(a.eye, a.target, a.fov);
+    else if (a.camera === "top") v.setMode?.("top", true);
     else v.preset?.(a.camera || "iso");
     await wait(400);
+    // 等材質貼圖下載完（最多 8 秒）
+    for (let i = 0; i < 80 && texturesPending() > 0; i++) await wait(100);
+    if (texturesPending() === 0) await wait(150);
     const url = v.snapshot();
     if (prev !== "3d" && !a.keep_view) setView(prev);
-    return { image: url.split(",")[1], note: `3D（${a.camera || "iso"}）` };
+    return { image: url.split(",")[1], note: `3D（${a.eye ? "自訂視點" : a.camera || "iso"}）` };
   }
   if (a.view === "elevation") {
     const { allFaces } = await import("../docs/walls.js");
@@ -568,6 +614,8 @@ export const HANDLERS = {
   draw_run,
   set_spec,
   set_wall_finish,
+  list_palettes,
+  apply_palette,
   edit_base,
   designs,
   screenshot,

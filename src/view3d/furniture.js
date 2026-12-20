@@ -96,45 +96,187 @@ function casework(g, ctx, w, d, h, main, opts = {}) {
 }
 function bedBase(g, ctx, w, d, h, n, it, main) {
   const { K, M } = ctx;
-  const frameH = Math.max(12, h - 22);
-  K.boxAt(g, 0, 0, 0, w, frameH, d, main || M.wood);
-  K.boxAt(g, 0, 0, 0, w, Math.min(105, h + 50), 7, main || M.woodDark);
-  K.boxAt(g, 2, frameH, 7, w - 4, h - frameH, d - 9, M.mattress);
-  const pw = n === 2 ? (w - 16) / 2 : Math.min(60, w - 14);
-  for (let i = 0; i < n; i++) K.boxAt(g, 6 + i * (pw + 4), h, 10, pw, 11, 34, M.pillow);
-  K.boxAt(g, 1, h - 6, d * 0.42, w - 2, 9, d * 0.58 - 1, M.fabricLight);
+  // 床架（木或布）、軟包床頭板、床墊、被子、枕頭、床尾毯
+  const frameH = Math.max(14, h - 24),
+    head = 8;
+  const frame = main || M.wood;
+  K.soft(g, 0, 4, head, w, frameH - 4, d - head, frame, { r: 2, seg: 4 });
+  for (const [x, z] of [
+    [5, head + 5],
+    [w - 5, head + 5],
+    [5, d - 5],
+    [w - 5, d - 5],
+  ])
+    K.leg(g, x, z, 5, 2.2, 1.8, M.woodDark);
+  K.soft(g, 0, 0, 0, w, Math.min(110, h + 55), head, main || M.fabricLight, { r: 3.5, bulge: 0, seg: 8 });
+  // 軟包床頭：分成兩三塊直條
+  const nb = w > 150 ? 3 : 2,
+    bw = (w - 6) / nb;
+  for (let i = 0; i < nb; i++)
+    K.soft(g, 3 + i * bw + 0.5, frameH + 8, head - 1, bw - 1, Math.min(70, h + 40), 6, M.fabricLight, {
+      r: 2.5,
+      bulge: 0,
+      seg: 6,
+    }).scale.z = 1.25;
+  const mH = h - frameH;
+  K.soft(g, 2, frameH, head + 1, w - 4, mH, d - head - 3, M.mattress, { r: 5, bulge: 1.2, seg: 10 });
+  // 被子：蓋住床尾 2/3，兩側垂下
+  const dz = (d - head) * 0.36 + head;
+  K.soft(g, -1.5, frameH + mH * 0.35, dz, w + 3, mH * 0.65 + 4, d - dz + 1.5, M.fabricLight, {
+    r: 4,
+    bulge: 2.5,
+    seg: 12,
+  });
+  // 床尾毯（點綴色）
+  K.soft(g, -2, frameH + mH * 0.35 + 1, d - 52, w + 4, mH * 0.65 + 5, 34, M.fabricWarm, { r: 3.5, bulge: 1.5, seg: 8 });
+  // 枕頭：圓鼓鼓、靠著床頭微微傾斜
+  const pw = n === 2 ? Math.min(70, (w - 18) / 2) : Math.min(62, w - 16);
+  const gap = (w - n * pw) / (n + 1);
+  for (let i = 0; i < n; i++) {
+    const p = K.soft(g, gap + i * (pw + gap), h - 2, head + 3, pw, 14, 42, M.pillow, {
+      r: 6,
+      bulge: 3,
+      sag: 1,
+      seg: 10,
+    });
+    p.rotation.x = -0.35;
+  }
 }
 function sofaGen(g, ctx, w, d, h, seats, main) {
   const { K, M } = ctx;
   const fab = main || M.fabric;
-  const arm = Math.min(16, w * 0.1),
-    back = Math.min(20, d * 0.24),
-    seatH = 44;
-  legs(g, K, w, d, 8, M.woodDark, 4, 4);
-  K.boxAt(g, 0, 8, 0, w, seatH - 18, d, fab);
-  K.boxAt(g, arm, 8, 0, w - 2 * arm, h - 8, back, fab);
-  K.boxAt(g, 0, 8, 0, arm, 62 - 8, d, fab);
-  K.boxAt(g, w - arm, 8, 0, arm, 62 - 8, d, fab);
+  const legH = 10,
+    arm = Math.min(18, w * 0.12),
+    back = Math.min(22, d * 0.26),
+    seatH = 44,
+    armH = 62;
+  // 木腳
+  for (const [x, z] of [
+    [6, 6],
+    [w - 6, 6],
+    [6, d - 6],
+    [w - 6, d - 6],
+  ])
+    K.leg(g, x, z, legH, 2, 1.4, M.woodDark);
+  // 底座、扶手、靠背框
+  K.soft(g, 0, legH, 0, w, seatH - legH - 12, d, fab, { r: 3, seg: 6 });
+  K.soft(g, 0, legH, 0, arm, armH - legH, d, fab, { r: arm * 0.42, bulge: 1.5, seg: 8 });
+  K.soft(g, w - arm, legH, 0, arm, armH - legH, d, fab, { r: arm * 0.42, bulge: 1.5, seg: 8 });
+  K.soft(g, arm - 1, legH, 0, w - 2 * arm + 2, h - legH - 4, back, fab, { r: 5, bulge: 1, seg: 8 });
+  // 坐墊與靠墊：鼓鼓的、靠墊往後傾
   const n = seats || Math.max(1, Math.round((w - 2 * arm) / 65));
   const cw = (w - 2 * arm) / n;
   for (let i = 0; i < n; i++) {
-    K.boxAt(g, arm + i * cw + 0.8, seatH - 10, back + 1, cw - 1.6, 12, d - back - 3, M.cushion);
-    K.boxAt(g, arm + i * cw + 1.5, seatH, back, cw - 3, h - seatH - 6, 14, M.cushion);
+    K.soft(g, arm + i * cw + 0.6, seatH - 13, back - 1, cw - 1.2, 15, d - back - 1, M.cushion, {
+      r: 5,
+      bulge: 2.2,
+      sag: 0.5,
+      seg: 10,
+    });
+    const b = K.soft(g, arm + i * cw + 1, seatH + 1, back - 3, cw - 2, h - seatH + 2, 17, M.cushion, {
+      r: 7,
+      bulge: 0,
+      seg: 10,
+    });
+    b.rotation.x = -0.16;
+    b.scale.z = 1.1;
   }
+  // 抱枕（兩端，點綴色）
+  if (w >= 120)
+    for (const x of [arm + 4, w - arm - 46]) {
+      const p = K.soft(g, x, seatH + 2, back + 6, 42, 40, 13, M.fabricWarm, { r: 6, bulge: 0, seg: 10 });
+      p.rotation.x = -0.28;
+      p.rotation.z = x < w / 2 ? 0.12 : -0.12;
+      p.scale.z = 1.35;
+    }
 }
 function chairGen(g, ctx, w, d, h, main, office = false) {
-  const { K, M } = ctx;
-  const seat = 45;
+  const { K, M, THREE } = ctx;
   if (office) {
-    K.cyl(g, w / 2, 0, d / 2, Math.min(w, d) * 0.42, 3, M.black, Math.min(w, d) * 0.42, 5);
-    K.cyl(g, w / 2, 3, d / 2, 2.5, seat - 8, M.metal);
-    K.boxAt(g, 4, seat - 6, 4, w - 8, 7, d - 8, main || M.black);
-    K.boxAt(g, 6, seat, 2, w - 12, h - seat, 5, main || M.black);
+    // 人體工學椅：五爪腳＋輪子、氣壓棒、坐墊、網布椅背、扶手、頭枕
+    const cx = w / 2,
+      cz = d / 2,
+      R = Math.min(w, d) * 0.46,
+      seat = 47;
+    for (let k = 0; k < 5; k++) {
+      const a = (k / 5) * Math.PI * 2 + Math.PI / 2;
+      const arm = K.box(R, 3.2, 4, M.black);
+      arm.geometry.translate(0, -1.6, -2);
+      arm.position.set(cx, 7, cz);
+      arm.rotation.y = -a;
+      arm.rotation.z = -0.08;
+      g.add(arm);
+      K.sphere(g, cx + Math.cos(a) * R, 3, cz + Math.sin(a) * R, 3, 3, 3, M.black);
+    }
+    K.cyl(g, cx, 6, cz, 5.5, 4, M.black);
+    K.cyl(g, cx, 9, cz, 2.6, seat - 16, M.steel);
+    K.soft(g, cx - 18, seat - 9, cz - 16, 36, 7, 30, M.black, { r: 2, seg: 4 });
+    K.soft(
+      g,
+      Math.max(2, cx - 26),
+      seat - 5,
+      Math.max(2, cz - 22),
+      Math.min(w - 4, 52),
+      8,
+      Math.min(d - 4, 48),
+      main || M.black,
+      {
+        r: 3.5,
+        bulge: 1.6,
+        sag: 0.4,
+        seg: 10,
+      },
+    );
+    // 椅背：腰靠弧度（兩段）
+    const bw = Math.min(w - 8, 48),
+      bz = Math.max(1, cz - 25);
+    const low = K.soft(g, cx - bw / 2, seat + 4, bz, bw, 30, 5, M.black, { r: 2.4, seg: 8 });
+    low.rotation.x = 0.06;
+    const up = K.soft(
+      g,
+      cx - bw / 2 + 1,
+      seat + 32,
+      bz - 2.5,
+      bw - 2,
+      Math.max(20, h - seat - 50),
+      3.5,
+      main || M.frameDark,
+      {
+        r: 2.4,
+        seg: 8,
+      },
+    );
+    up.rotation.x = -0.12;
+    K.soft(g, cx - 14, h - 14, bz - 6, 28, 12, 5, M.black, { r: 2.4, seg: 6 }).rotation.x = -0.25;
+    // 扶手
+    for (const sx of [-1, 1]) {
+      const x = cx + sx * (Math.min(w, 60) / 2 - 3);
+      K.cyl(g, x, seat - 4, cz, 1.6, 22, M.black);
+      K.soft(g, x - 3.5, seat + 18, cz - 13, 7, 3, 26, M.black, { r: 1.2, seg: 4 });
+    }
     return;
   }
-  legs(g, K, w, d, seat - 4, M.woodDark, 3, 2);
-  K.boxAt(g, 0, seat - 4, 0, w, 4, d, main || M.wood);
-  K.boxAt(g, 1, seat, 1, w - 2, h - seat, 3, main || M.wood);
+  // 餐椅：錐形木腳、軟坐墊、微後傾靠背
+  const seat = 46;
+  for (const [x, z] of [
+    [3, 3],
+    [w - 3, 3],
+    [3, d - 3],
+    [w - 3, d - 3],
+  ])
+    K.leg(g, x, z, seat - 4, 1.8, 1.3, main || M.wood);
+  K.soft(g, 0, seat - 5, 0, w, 3, d, main || M.wood, { r: 1.2, seg: 4 });
+  K.soft(g, 2, seat - 2.5, 3, w - 4, 4, d - 5, M.cushion, { r: 1.8, bulge: 1.2, seg: 8 });
+  const back = K.soft(g, 1, seat + 12, 0.5, w - 2, Math.max(12, h - seat - 14), 2.5, main || M.wood, {
+    r: 1.2,
+    seg: 6,
+  });
+  back.rotation.x = -0.12;
+  for (const x of [3, w - 3]) {
+    const post = K.leg(g, x, 2, h - seat, 1.4, 1.4, main || M.wood, seat - 2);
+    post.rotation.x = -0.12;
+  }
+  void THREE;
 }
 function door3d(g, ctx, w, h, hingeLeft, open, leafMat, th = 4) {
   const { K, M, THREE } = ctx;
@@ -243,25 +385,77 @@ const GEN = {
   sofaL(g, w, d, h, it, c, m) {
     const { K, M } = c;
     const fab = m || M.fabric;
-    const dep = Math.min(90, w * 0.4, d * 0.6),
-      arm = 14;
-    K.extrude(g, Lshape(w, d, dep), 26, fab, 8);
-    K.boxAt(g, 0, 8, 0, w, h - 8, 18, fab);
-    K.boxAt(g, 0, 8, 0, 18, h - 8, d, fab);
-    K.boxAt(g, w - arm, 8, 0, arm, 54, dep, fab);
-    K.boxAt(g, 0, 8, d - arm, dep, 54, arm, fab);
-    K.boxAt(g, 18, 34, 18, w - 18 - arm - 1, 10, dep - 20, M.cushion);
-    K.boxAt(g, 18, 34, dep - 2, dep - 20, 10, d - dep - arm - 1, M.cushion);
-    legs(g, K, w, dep, 8, M.woodDark, 4, 4);
+    const dep = Math.min(95, w * 0.4, d * 0.6),
+      arm = 16,
+      back = 20,
+      legH = 10,
+      seatH = 44;
+    for (const [x, z] of [
+      [6, 6],
+      [w - 6, 6],
+      [6, d - 6],
+      [w - 6, dep - 6],
+      [dep - 6, d - 6],
+    ])
+      K.leg(g, x, z, legH, 2, 1.4, M.woodDark);
+    // 底座（兩塊）、靠背（兩面）、扶手
+    K.soft(g, 0, legH, 0, w, seatH - legH - 12, dep, fab, { r: 3, seg: 6 });
+    K.soft(g, 0, legH, dep - 4, dep, seatH - legH - 12, d - dep + 4, fab, { r: 3, seg: 6 });
+    K.soft(g, 0, legH, 0, w - arm + 2, h - legH - 4, back, fab, { r: 5, seg: 8 });
+    K.soft(g, 0, legH, 0, back, h - legH - 4, d - arm + 2, fab, { r: 5, seg: 8 });
+    K.soft(g, w - arm, legH, 0, arm, 62 - legH, dep, fab, { r: 7, bulge: 1.5, seg: 8 });
+    K.soft(g, 0, legH, d - arm, dep, 62 - legH, arm, fab, { r: 7, bulge: 1.5, seg: 8 });
+    // 坐墊
+    const n = Math.max(1, Math.round((w - back - arm) / 70)),
+      cw = (w - back - arm) / n;
+    for (let i = 0; i < n; i++)
+      K.soft(g, back + i * cw + 0.6, seatH - 13, back - 1, cw - 1.2, 15, dep - back + 1, M.cushion, {
+        r: 5,
+        bulge: 2.2,
+        seg: 10,
+      });
+    K.soft(g, back - 1, seatH - 13, dep + 0.6, dep - back + 1, 15, d - dep - arm - 1.2, M.cushion, {
+      r: 5,
+      bulge: 2.2,
+      seg: 10,
+    });
+    // 靠墊
+    for (let i = 0; i < n; i++) {
+      const b = K.soft(g, back + i * cw + 1, seatH + 1, back - 3, cw - 2, h - seatH + 2, 16, M.cushion, {
+        r: 7,
+        seg: 10,
+      });
+      b.rotation.x = -0.16;
+    }
+    const b2 = K.soft(g, back - 3, seatH + 1, back + 2, 16, h - seatH + 2, d - back - arm - 4, M.cushion, {
+      r: 7,
+      seg: 10,
+    });
+    b2.rotation.z = 0.16;
+    for (const [x, z, ry] of [
+      [back + 6, back + 3, 0.2],
+      [w - arm - 48, back + 3, -0.1],
+    ]) {
+      const p = K.soft(g, x, seatH + 2, z, 42, 40, 13, M.fabricWarm, { r: 6, seg: 10 });
+      p.rotation.x = -0.28;
+      p.rotation.y = ry;
+      p.scale.z = 1.35;
+    }
   },
   chaise(g, w, d, h, it, c, m) {
     const { K, M } = c;
-    legs(g, K, w, d, 10, M.woodDark, 4, 4);
-    K.boxAt(g, 0, 10, 0, w, 30, d, m || M.fabric);
-    const b = K.box(w, 50, 12, m || M.fabric);
-    b.position.set(0, 35, 6);
+    const fab = m || M.fabric;
+    for (const [x, z] of [
+      [6, 6],
+      [w - 6, 6],
+      [6, d - 6],
+      [w - 6, d - 6],
+    ])
+      K.leg(g, x, z, 10, 2, 1.4, M.woodDark);
+    K.soft(g, 0, 10, 0, w, 26, d, fab, { r: 4, bulge: 2, seg: 10 });
+    const b = K.soft(g, 1, 32, 4, w - 2, 50, 14, fab, { r: 6, bulge: 0, seg: 10 });
     b.rotation.x = -0.45;
-    g.add(b);
+    K.soft(g, w * 0.2, 36, d - 30, w * 0.6, 12, 18, M.cushion, { r: 5, bulge: 0, seg: 8 });
   },
   beanbag: (g, w, d, h, it, c, m) => c.K.sphere(g, w / 2, h * 0.45, d / 2, w / 2, h * 0.55, d / 2, m || c.M.fabricWarm),
   ottoman: (g, w, d, h, it, c, m) => c.K.cyl(g, w / 2, 0, d / 2, w / 2, h, m || c.M.fabricWarm, d / 2),

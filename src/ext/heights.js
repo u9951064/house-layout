@@ -108,6 +108,7 @@ export const SPEC_DEFAULTS = {
   skirtH: 8, // 踢腳板高度，0＝不做
   skirtMat: "wood-white",
   wallFin: {}, // "牆索引:面(1|-1)" → 材質 id
+  lightLevels: {}, // 燈光亮度：{ 迴路名稱或 "#物件id": 0～1 }，沒設定＝全亮
   doorH: 210, // 門預設高度
   winSill: 90, // 窗台預設高度
   winHead: 220, // 窗頂預設高度

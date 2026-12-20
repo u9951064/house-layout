@@ -4,28 +4,9 @@ import { P } from "./catalog.js";
 import { itemMat } from "./helpers.js";
 import { fitRadii, hasRadii, outline, readRadii, spanAt } from "../shapes/roundrect.js";
 import { cctHex, decorMarker, ledEdges, parseLed } from "../shapes/decor.js";
+import { cmBox } from "../shapes/uv.js";
 
-/** UV 以 cm 為單位的方塊（材質內部用 repeat = 1/size 換算） */
-export function cmBox(THREE, sx, sy, sz) {
-  const g = new THREE.BoxGeometry(Math.max(sx, 0.1), Math.max(sy, 0.1), Math.max(sz, 0.1));
-  const uv = g.attributes.uv;
-  // 面順序：+x −x +y −y +z −z，每面 4 個頂點
-  const dims = [
-    [sz, sy],
-    [sz, sy],
-    [sx, sz],
-    [sx, sz],
-    [sx, sy],
-    [sx, sy],
-  ];
-  for (let f = 0; f < 6; f++)
-    for (let k = 0; k < 4; k++) {
-      const i = f * 4 + k;
-      uv.setXY(i, uv.getX(i) * dims[f][0], uv.getY(i) * dims[f][1]);
-    }
-  uv.needsUpdate = true;
-  return g;
-}
+export { cmBox };
 /** 以最小角（x, y, z）放一個方塊 */
 export function box(THREE, parent, x, y, z, sx, sy, sz, material) {
   const m = new THREE.Mesh(cmBox(THREE, sx, sy, sz), material);
@@ -274,6 +255,9 @@ function finLed3d(THREE, g, it, y, h, t) {
       m.visible = !back;
       g.add(m);
     }
+    ledGlow(THREE, g, e, y, back, cct);
+    // 圓弧段不放面光源（斜放的矩形光會在牆角投出三角形光束），由洗牆光暈呈現
+    if (e.pts.length > 2) continue;
     const mid = e.pts[Math.floor(e.pts.length / 2)],
       a = e.pts[0],
       b = e.pts[e.pts.length - 1],
@@ -291,6 +275,78 @@ function finLed3d(THREE, g, it, y, h, t) {
       cct,
     );
   }
+}
+/**
+ * 洗牆光暈：燈條把光打在牆上，從燈條往外漸淡（加法混合，夜間模式才顯示）
+ * 畫在牆面（z≈0.2，板子後方），板子本身會擋住內側，只看到板緣外的光
+ */
+function ledGlow(THREE, g, e, y, back, cct) {
+  const pts = e.pts;
+  if (pts.length < 2) return;
+  const G = back ? 45 : 32,
+    start = back ? -4 : 0.5;
+  // 每個頂點的外法線：相鄰兩段法線平均（轉角連續）
+  const segN = [];
+  for (let i = 1; i < pts.length; i++) {
+    const [x1, v1] = pts[i - 1],
+      [x2, v2] = pts[i],
+      L = Math.hypot(x2 - x1, v2 - v1) || 1;
+    let nx = (v2 - v1) / L,
+      nv = -(x2 - x1) / L;
+    if (nx * e.n[0] + nv * e.n[1] < 0) ((nx = -nx), (nv = -nv));
+    segN.push([nx, nv]);
+  }
+  const vn = pts.map((_, i) => {
+    const a = segN[Math.max(0, i - 1)],
+      b = segN[Math.min(segN.length - 1, i)];
+    const x = a[0] + b[0],
+      v = a[1] + b[1],
+      L = Math.hypot(x, v) || 1;
+    return [x / L, v / L];
+  });
+  const rows = [
+    [start, 1],
+    [start + G * 0.22, 0.42],
+    [start + G * 0.55, 0.12],
+    [start + G, 0],
+  ];
+  const col = new THREE.Color(cctHex(cct));
+  const pos = [],
+    clr = [],
+    idx = [];
+  pts.forEach(([x, v], i) => {
+    for (const [d, f] of rows) {
+      pos.push(x + vn[i][0] * d, y + v + vn[i][1] * d, 0.2);
+      clr.push(col.r * f, col.g * f, col.b * f);
+    }
+  });
+  const R = rows.length;
+  for (let i = 1; i < pts.length; i++)
+    for (let r = 1; r < R; r++) {
+      const a = (i - 1) * R + r - 1,
+        b = i * R + r - 1;
+      idx.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(clr, 3));
+  geo.setIndex(idx);
+  const m = new THREE.Mesh(
+    geo,
+    new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+  );
+  m.castShadow = m.receiveShadow = false;
+  m.visible = false; // 夜間模式才顯示
+  m.userData.decorGlow = true;
+  m.userData.ownMat = true;
+  m.renderOrder = 2;
+  g.add(m);
 }
 const withLed = f => (it, ctx) => {
   const g = f(it, ctx);
@@ -455,6 +511,9 @@ function door3d(it, ctx) {
       const piv = new THREE.Group();
       piv.position.set(hx, y, -t / 2);
       piv.rotation.y = dir * ((open * Math.PI) / 180);
+      // 動畫用標記（GLB extras）
+      piv.name = `door|${it.id != null ? "item" + it.id : "fixture"}|${dir > 0 ? "L" : "R"}`;
+      piv.userData.door = { kind: "swing", closed: 0, open: dir * (Math.PI / 2) };
       g.add(piv);
       const lg = leaf(THREE, piv, lw - 0.6, h - 0.6, t, style, m, gopt);
       lg.position.x = dir > 0 ? 0.3 : -(lw - 0.3);
@@ -468,6 +527,9 @@ function door3d(it, ctx) {
     l1.position.set(0, y, d * 0.15);
     const l2 = leaf(THREE, g, pw, h, Math.max(2, d * 0.3), style, m, gopt);
     l2.position.set(w - pw, y, d * 0.55);
+    // 動畫用標記：活動門片往起點滑開
+    l2.name = `door|${it.id != null ? "item" + it.id : "fixture"}|slide`;
+    l2.userData.door = { kind: "slide", dx: -(w - pw) + 4 };
     handle(THREE, l1, pw - 6, h, d * 0.3, "bar");
     handle(THREE, l2, 6, h, d * 0.3, "bar");
   } else if (it.type === "pocketDoor") {

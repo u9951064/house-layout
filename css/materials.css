@@ -209,3 +209,56 @@
     flex-wrap: wrap;
   }
 }
+
+/* 配色方案 */
+#palModal {
+  position: fixed;
+  inset: 0;
+  background: rgba(17, 24, 39, 0.55);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 46;
+}
+#palModal.show {
+  display: flex;
+}
+#palModal .palcard {
+  width: min(760px, 94vw);
+}
+#palModal .palopts {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  margin: 8px 0 12px;
+  flex-wrap: wrap;
+}
+#palModal .palrow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  margin-bottom: 8px;
+}
+#palModal .palrow.on {
+  border-color: #2563eb;
+  background: #eff6ff;
+}
+#palModal .palsws {
+  display: grid;
+  grid-template-columns: repeat(3, 30px);
+  gap: 3px;
+}
+#palModal .palsw {
+  width: 30px;
+  height: 30px;
+  border-radius: 5px;
+  background-size: cover;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+}
+#palModal .palinfo {
+  flex: 1;
+  line-height: 1.5;
+}

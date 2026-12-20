@@ -7,6 +7,8 @@ import { registerMenu } from "../ext/registry.js";
 import { BUILTIN, CATS, catName } from "./library.js";
 import { paintTexture } from "./textures.js";
 import { openPicker } from "./picker.js";
+import { pbrFor, pbrRoughScale, pbrTint, pbrURL } from "./pbr.js";
+import { JOINTED, RELIEF, lumOf, normalCanvas, seamlessCanvas } from "./derive.js";
 
 export { CATS, catName };
 const FALLBACK = {
@@ -35,7 +37,7 @@ export function getMat(id) {
 }
 /** 材質內容的指紋：自訂材質修改後，快取會自動更新 */
 const keyOf = m =>
-  `${m.id}|${m.color}|${m.pattern}|${m.size}|${m.rough}|${m.metal}|${m.opacity}|${m.img ? m.img.length + m.img.slice(-24) : ""}`;
+  `${m.id}|${m.color}|${m.pattern}|${m.size}|${m.rough}|${m.metal}|${m.opacity}|${m.seamless}|${m.img ? m.img.length + m.img.slice(-24) : ""}`;
 
 // ---- 紋理快取 ----
 const texCache = new Map(); // key → canvas
@@ -65,7 +67,8 @@ export function matTexCanvas(id, px = 512) {
     const ctx = c.getContext("2d");
     ctx.fillStyle = m.color || "#ccc";
     ctx.fillRect(0, 0, px, px);
-    loadImg(m.img, im => ctx.drawImage(im, 0, 0, px, px));
+    // 照片預設做無縫處理（m.seamless === false 可關閉），重複鋪貼時看不到接縫
+    loadImg(m.img, im => ctx.drawImage(m.seamless === false ? im : seamlessCanvas(im, px), 0, 0, px, px));
   } else c = paintTexture(m, px);
   texCache.set(key, c);
   return c;
@@ -83,13 +86,58 @@ export function matSwatchURL(id, px = 96) {
 
 // ---- three.js 材質 ----
 const threeCache = new Map();
+const texLoads = { pending: 0 };
+let texLoader = null;
+/** 正在下載的貼圖數（MCP 截圖會等它歸零） */
+export const texturesPending = () => texLoads.pending;
+/** 載入貼圖；完成後發出 hl:tex 事件讓 3D 重畫 */
+function loadTex(THREE, url, srgb, repeat, onload) {
+  texLoader = texLoader || new THREE.TextureLoader();
+  texLoads.pending++;
+  const done = () => {
+    texLoads.pending = Math.max(0, texLoads.pending - 1);
+    window.dispatchEvent(new Event("hl:tex"));
+  };
+  const tex = texLoader.load(
+    url,
+    () => {
+      if (onload) onload(tex);
+      done();
+    },
+    undefined,
+    done,
+  );
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1 / repeat, 1 / repeat);
+  tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+/**
+ * 給家具預設材質加上布紋（法線＋粗糙度，不改顏色），讓沙發、床、枕頭看起來是布做的
+ * @param kind "linen"（亞麻、一般布）| "boucle"（毛圈、枕頭）| "leather"
+ */
+export function addFabricDetail(THREE, mat, kind = "linen") {
+  const name = { linen: "rough_linen", boucle: "curly_teddy_natural", leather: "brown_leather" }[kind];
+  if (!name || mat.normalMap) return mat;
+  const size = { rough_linen: 18, curly_teddy_natural: 24, brown_leather: 40 }[name];
+  mat.normalMap = loadTex(THREE, pbrURL(name, "normal"), false, size);
+  mat.normalScale.set(kind === "boucle" ? 0.9 : 0.7, kind === "boucle" ? 0.9 : 0.7);
+  mat.roughnessMap = loadTex(THREE, pbrURL(name, "rough"), false, size);
+  mat.roughness = Math.min(1, (mat.roughness || 0.9) * 1.15);
+  mat.needsUpdate = true;
+  return mat;
+}
+const normalCache = new Map();
 /**
  * 取得 MeshStandardMaterial（快取）。幾何 UV 以 cm 為單位，紋理每 size cm 重複一次。
+ * - 有對應的真實掃描貼圖（pbr.js）：顏色／法線／粗糙度貼圖，依材質顏色調色
+ * - 程序化圖樣：另外從紋理推導法線貼圖（磚縫、溝槽有凹凸）
  * 回傳的材質會共用，請勿直接修改；要改顏色請 clone()。
  */
 export function threeMaterial(THREE, id) {
   const m = getMat(id),
-    key = keyOf(m);
+    key = keyOf(m) + "|" + (m.tex || "") + "|" + (m.texSize || "");
   if (threeCache.has(key)) return threeCache.get(key);
   const opacity = m.opacity ?? 1,
     glass = m.cat === "glass" || opacity < 1;
@@ -101,15 +149,56 @@ export function threeMaterial(THREE, id) {
     side: glass ? THREE.DoubleSide : THREE.FrontSide,
     depthWrite: opacity >= 0.95,
   });
-  if (m.pattern === "plain" && !m.img) mat.color.setStyle(m.color, THREE.SRGBColorSpace);
-  else {
-    const tex = new THREE.CanvasTexture(matTexCanvas(id));
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(1 / (m.size || 100), 1 / (m.size || 100));
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 4;
-    if (m.img) loadImg(m.img, () => (tex.needsUpdate = true));
-    mat.map = tex;
+  const p = glass ? null : pbrFor(m);
+  if (p && !p.detail) {
+    // 真實掃描貼圖：貼圖 × 色調 ＝ 材質顏色
+    const [r, g, b] = pbrTint(m, p);
+    mat.color.setRGB(r, g, b, THREE.LinearSRGBColorSpace);
+    mat.map = loadTex(THREE, pbrURL(p.name, "base"), true, p.size);
+    mat.normalMap = loadTex(THREE, pbrURL(p.name, "normal"), false, p.size);
+    mat.normalScale.set(p.normal, p.normal);
+    mat.roughnessMap = loadTex(THREE, pbrURL(p.name, "rough"), false, p.size);
+    mat.roughness = pbrRoughScale(m, p);
+  } else {
+    if (m.pattern === "plain" && !m.img) mat.color.setStyle(m.color, THREE.SRGBColorSpace);
+    else {
+      const tex = new THREE.CanvasTexture(matTexCanvas(id));
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(1 / (m.size || 100), 1 / (m.size || 100));
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 8;
+      mat.map = tex;
+      // 凹凸：程序化圖樣依亮度推導；自訂照片在圖片載入後推導
+      const k = m.img ? 1.5 : RELIEF[m.pattern] || 0;
+      const applyNormal = () => {
+        const nk = keyOf(m);
+        let nc = normalCache.get(nk);
+        if (!nc)
+          normalCache.set(
+            nk,
+            (nc = normalCanvas(matTexCanvas(id), k, 256, !m.img && JOINTED.has(m.pattern) ? lumOf(m.color) : null)),
+          );
+        const nt = new THREE.CanvasTexture(nc);
+        nt.wrapS = nt.wrapT = THREE.RepeatWrapping;
+        nt.repeat.copy(tex.repeat);
+        nt.colorSpace = THREE.NoColorSpace;
+        mat.normalMap = nt;
+        mat.normalScale.set(0.8, 0.8);
+        mat.needsUpdate = true;
+      };
+      if (m.img)
+        loadImg(m.img, () => {
+          tex.needsUpdate = true;
+          applyNormal();
+          window.dispatchEvent(new Event("hl:tex"));
+        });
+      else if (k && !glass) applyNormal();
+    }
+    if (p && p.detail) {
+      // 乳膠漆、天花板：只加細微的凹凸（批土與滾筒紋），不改顏色
+      mat.normalMap = loadTex(THREE, pbrURL(p.name, "normal"), false, p.size);
+      mat.normalScale.set(p.normal, p.normal);
+    }
   }
   mat.name = m.name;
   mat.userData.matId = m.id;
@@ -198,7 +287,10 @@ export function bindMatField(root, key, cats, onPick) {
 
 export function register() {}
 export function init() {
-  registerMenu("design", () => [{ t: t("材質庫…"), f: () => openMatPicker({ browse: true }) }]);
+  registerMenu("design", () => [
+    { t: t("材質庫…"), f: () => openMatPicker({ browse: true }) },
+    { t: "🎨 " + t("配色方案…"), f: () => import("./palette-ui.js").then(m => m.openPalette()) },
+  ]);
   // 測試與其他模組除錯用
   window.__materials = { getMat, allMats, customMats, threeMaterial, svgPattern, matSwatchURL, openMatPicker, CATS };
 }
