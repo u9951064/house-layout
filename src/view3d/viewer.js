@@ -650,6 +650,9 @@ export function mountViewer(host) {
 
   // —— 匯出 ——
   async function exportPNG() {
+    // 先讓點擊事件結束、提示出現，再算最終畫面（含環境遮蔽，慢的電腦可能要好幾秒），避免頁面卡住
+    toast(t("正在輸出 3D 圖片…"));
+    await new Promise(r => setTimeout(r, 30));
     renderFinal();
     const url = renderer.domElement.toDataURL("image/png");
     const blob = await (await fetch(url)).blob();

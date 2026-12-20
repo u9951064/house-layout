@@ -93,4 +93,5 @@ export default {
   這個方案沒有燈具: "No light fixtures in this design",
   全部開燈: "All on",
   全部關燈: "All off",
+  "正在輸出 3D 圖片…": "Exporting 3D image…",
 };
