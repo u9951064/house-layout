@@ -218,6 +218,7 @@ function renderEditor(side) {
     <label>${t("規格／色號")}<input id="medCode" type="text" value="${esc(e.code || "")}" placeholder="${esc(t("例如：60×60 cm、色號"))}"></label>
     <label>${t("材質照片（選填，會鋪滿一個紋理尺寸）")}<input id="medImg" type="file" accept="image/*"></label>
     ${e.img ? `<button id="medImgClr" type="button">${t("移除照片")}</button>` : ""}
+    ${e.img ? `<label title="${t("把照片邊緣交叉淡化，重複鋪貼時看不到接縫；3D 也會依照片明暗自動產生凹凸")}"><input type="checkbox" id="medSeam" ${e.seamless === false ? "" : "checked"}> ${t("無縫重複（3D 自動產生凹凸）")}</label>` : ""}
     <div class="actions"><button id="medCancel">${t("取消")}</button><button id="medSave" class="primary">${t("儲存材質")}</button></div>`;
   const $ = id => side.querySelector("#" + id);
   const preview = () => {
@@ -249,6 +250,11 @@ function renderEditor(side) {
       })
       .catch(() => toast(t("無法讀取這張圖片")));
   };
+  if ($("medSeam"))
+    $("medSeam").onchange = ev => {
+      e.seamless = ev.target.checked;
+      preview();
+    };
   if ($("medImgClr"))
     $("medImgClr").onclick = () => {
       delete e.img;
@@ -273,6 +279,7 @@ function renderEditor(side) {
       code: e.code || "",
     };
     if (e.img) m.img = e.img;
+    if (e.img && e.seamless === false) m.seamless = false;
     const list = customMats().slice(),
       i = list.findIndex(x => x.id === m.id);
     if (i >= 0) list[i] = m;

@@ -134,3 +134,30 @@
   color: #6b7280;
   font-size: 14px;
 }
+
+/* 寫實算圖 */
+.v3d-trace {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  background: #111;
+}
+.v3d-trace canvas {
+  display: block;
+}
+.v3d-trace-bar {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 10px;
+  background: rgba(255, 255, 255, 0.92);
+  border-radius: 8px;
+  font-size: 13px;
+}
+.v3d-trace-bar .grow {
+  flex: 1;
+}

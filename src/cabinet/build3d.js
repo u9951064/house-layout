@@ -6,27 +6,7 @@ import { cabHandles, cabLayout, cabParts, cabRadii } from "./model.js";
 import { bottomAt, outline, topAt } from "../shapes/roundrect.js";
 import { openRatio } from "./draw.js";
 import { decorMarker, ledBox } from "../shapes/decor.js";
-
-/** BoxGeometry 的 UV 改成以 cm 為單位（材質 repeat = 1/size） */
-function cmBox(THREE, sx, sy, sz) {
-  const g = new THREE.BoxGeometry(sx, sy, sz);
-  const uv = g.attributes.uv;
-  const dims = [
-    [sz, sy],
-    [sz, sy],
-    [sx, sz],
-    [sx, sz],
-    [sx, sy],
-    [sx, sy],
-  ];
-  for (let f = 0; f < 6; f++)
-    for (let v = 0; v < 4; v++) {
-      const i = f * 4 + v;
-      uv.setXY(i, uv.getX(i) * dims[f][0], uv.getY(i) * dims[f][1]);
-    }
-  uv.needsUpdate = true;
-  return g;
-}
+import { boxUV, cmBox } from "../shapes/uv.js";
 
 /** 凸多邊形裁切（Sutherland–Hodgman）：subject 與 clip 皆為 [x, z] 點列，clip 為凸多邊形 */
 function clipConvex(subject, clip) {
@@ -179,7 +159,9 @@ export function buildCab3D(it, ctx) {
     const ph = p.role === "countertop" ? holes : [];
     const rg = rr || ph.length ? partGeo(THREE, p, rr, it.w, it.d, ph) : null;
     if (rg === "skip") return null;
-    const m = new THREE.Mesh(rg || cmBox(THREE, p.sx, p.sy, p.sz), mat);
+    // 木紋：依板件的直紋／橫紋旋轉 UV，並依櫃體＋板件位置偏移，相鄰門片不會是同一段紋理
+    const uvo = { grain: p.grain, seed: `${it.id}|${p.role}|${p.x}|${p.y}|${p.z}` };
+    const m = new THREE.Mesh(rg ? boxUV(THREE, rg, uvo) : cmBox(THREE, p.sx, p.sy, p.sz, uvo), mat);
     m.castShadow = true;
     m.receiveShadow = true;
     return m;

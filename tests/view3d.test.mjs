@@ -118,6 +118,48 @@ test("匯出 3D 圖片", async () => {
   assert.match(dl.suggestedFilename(), /3D.*\.png$/);
 });
 
+const SRC_ONLY = { skip: !!process.env.TEST_ROOT }; // 需要原始碼模組（/src/…），建置版跳過
+test("配色方案：預覽、套用（保留手動指定）、復原；家具跟著方案", SRC_ONLY, async () => {
+  const r = await ev(async () => {
+    const h = await import("/src/mcp/handlers.js");
+    const { state } = await import("/src/core/store.js");
+    const list = await h.list_palettes();
+    const before = JSON.stringify(state.spec || {});
+    const dry = await h.apply_palette({ palette: "walnut", dry: true });
+    const same = JSON.stringify(state.spec || {}) === before;
+    const res = await h.apply_palette({ palette: "walnut" });
+    const sp = { palette: state.spec.palette, floor: state.spec.floorMat };
+    h.HANDLERS.undo({});
+    return { n: list.palettes.length, dry, same, res, sp, after: (state.spec || {}).palette || null };
+  });
+  assert.ok(r.n >= 7);
+  assert.ok(r.dry.changed > 0 && r.same, "dry 不修改");
+  assert.equal(r.res.changed, r.dry.changed);
+  assert.deepEqual(r.sp, { palette: "walnut", floor: "floor-oak-smoke" });
+  assert.equal(r.after, null, "可以復原");
+});
+
+test("GLB 匯出：物件命名、門軸動畫標記、燈具清單", SRC_ONLY, async () => {
+  const r = await ev(async () => {
+    const { exportGLB } = await import("/src/view3d/export3d.js");
+    const out = await exportGLB({ doors: 0 });
+    const buf = new Uint8Array(await out.blob.arrayBuffer());
+    const len = new DataView(buf.buffer).getUint32(12, true);
+    const json = JSON.parse(new TextDecoder().decode(buf.subarray(20, 20 + len)));
+    const doors = json.nodes.filter(n => (n.name || "").startsWith("door|"));
+    return {
+      magic: new TextDecoder().decode(buf.subarray(0, 4)),
+      items: out.items,
+      doors: doors.map(n => n.extras && n.extras.door && n.extras.door.kind),
+      lights: Array.isArray(json.scenes[0].extras && json.scenes[0].extras.lights),
+    };
+  });
+  assert.equal(r.magic, "glTF");
+  assert.ok(r.items >= 5);
+  assert.ok(r.doors.includes("swing"), "底圖門與門元件有門軸標記");
+  assert.ok(r.lights);
+});
+
 test("切回平面圖會卸載 3D 檢視", async () => {
   await page.click('[data-view="plan"]');
   const r = await ev(() => ({ hidden: document.getElementById("viewHost").hidden, hook: !!window.__fp3d }));

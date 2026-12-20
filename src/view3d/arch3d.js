@@ -89,7 +89,7 @@ export function buildArch(ctx, opts) {
       if (op.sill > 0) piece(op.s0, op.s1, 0, op.sill);
       if (op.head < H) piece(op.s0, op.s1, op.head, H);
       if (op.kind === "win") windowAt(ctx, g, op, t, in1 && !inM ? -1 : inM && !in1 ? 1 : -1);
-      else if (op.kind === "door") doorAt(ctx, g, op, t, w, opts.doors ?? 0);
+      else if (op.kind === "door") doorAt(ctx, g, op, t, w, opts.doors ?? 0, i);
       cur = op.s1;
     }
     piece(cur, L + ext, 0, H);
@@ -243,7 +243,7 @@ function windowAt(ctx, g, op, t, out) {
 }
 
 /** 底圖門：門框飾條＋門片（依 hinge／side 與 doors 開啟程度） */
-function doorAt(ctx, g, op, t, wall, doors) {
+function doorAt(ctx, g, op, t, wall, doors, wi = 0) {
   const { K, M, THREE } = ctx;
   const o = op.o || {};
   const W = op.s1 - op.s0,
@@ -272,6 +272,16 @@ function doorAt(ctx, g, op, t, wall, doors) {
   const open = 0.08 + 0.92 * Math.max(0, Math.min(1, doors));
   // 往 zSign 那側開：鉸鏈在起點時，葉片 +x 方向轉向 zSign
   p.rotation.y = (hingeAtStart ? -1 : 1) * zSign * open * (Math.PI / 2);
+  // 動畫用標記（GLB extras）：門軸繞 y 轉，關＝0、開＝open 弧度；x、y 為平面座標的門中心
+  const sm = (op.s0 + op.s1) / 2;
+  p.name = `door|w${wi}|${Math.round(sm)}`;
+  p.userData.door = {
+    kind: "swing",
+    closed: 0,
+    open: (hingeAtStart ? -1 : 1) * zSign * (Math.PI / 2),
+    x: Math.round(x1 + ux * sm),
+    y: Math.round(y1 + uz * sm),
+  };
   const lw = W - 1;
   const leaf = new THREE.Group();
   leaf.position.set(hingeAtStart ? 0 : -lw, 0, zSign > 0 ? -th : 0);

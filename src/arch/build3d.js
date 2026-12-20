@@ -4,28 +4,9 @@ import { P } from "./catalog.js";
 import { itemMat } from "./helpers.js";
 import { fitRadii, hasRadii, outline, readRadii, spanAt } from "../shapes/roundrect.js";
 import { cctHex, decorMarker, ledEdges, parseLed } from "../shapes/decor.js";
+import { cmBox } from "../shapes/uv.js";
 
-/** UV 以 cm 為單位的方塊（材質內部用 repeat = 1/size 換算） */
-export function cmBox(THREE, sx, sy, sz) {
-  const g = new THREE.BoxGeometry(Math.max(sx, 0.1), Math.max(sy, 0.1), Math.max(sz, 0.1));
-  const uv = g.attributes.uv;
-  // 面順序：+x −x +y −y +z −z，每面 4 個頂點
-  const dims = [
-    [sz, sy],
-    [sz, sy],
-    [sx, sz],
-    [sx, sz],
-    [sx, sy],
-    [sx, sy],
-  ];
-  for (let f = 0; f < 6; f++)
-    for (let k = 0; k < 4; k++) {
-      const i = f * 4 + k;
-      uv.setXY(i, uv.getX(i) * dims[f][0], uv.getY(i) * dims[f][1]);
-    }
-  uv.needsUpdate = true;
-  return g;
-}
+export { cmBox };
 /** 以最小角（x, y, z）放一個方塊 */
 export function box(THREE, parent, x, y, z, sx, sy, sz, material) {
   const m = new THREE.Mesh(cmBox(THREE, sx, sy, sz), material);
@@ -455,6 +436,9 @@ function door3d(it, ctx) {
       const piv = new THREE.Group();
       piv.position.set(hx, y, -t / 2);
       piv.rotation.y = dir * ((open * Math.PI) / 180);
+      // 動畫用標記（GLB extras）
+      piv.name = `door|${it.id != null ? "item" + it.id : "fixture"}|${dir > 0 ? "L" : "R"}`;
+      piv.userData.door = { kind: "swing", closed: 0, open: dir * (Math.PI / 2) };
       g.add(piv);
       const lg = leaf(THREE, piv, lw - 0.6, h - 0.6, t, style, m, gopt);
       lg.position.x = dir > 0 ? 0.3 : -(lw - 0.3);
@@ -468,6 +452,9 @@ function door3d(it, ctx) {
     l1.position.set(0, y, d * 0.15);
     const l2 = leaf(THREE, g, pw, h, Math.max(2, d * 0.3), style, m, gopt);
     l2.position.set(w - pw, y, d * 0.55);
+    // 動畫用標記：活動門片往起點滑開
+    l2.name = `door|${it.id != null ? "item" + it.id : "fixture"}|slide`;
+    l2.userData.door = { kind: "slide", dx: -(w - pw) + 4 };
     handle(THREE, l1, pw - 6, h, d * 0.3, "bar");
     handle(THREE, l2, 6, h, d * 0.3, "bar");
   } else if (it.type === "pocketDoor") {

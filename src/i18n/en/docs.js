@@ -102,4 +102,5 @@ export default {
   矩形: "Rectangle",
   線條: "Line",
   "開孔／插座位置": "Cut-out / outlet",
+  "{m} m²（約 {p} 坪，依牆線自動計算）": "{m} m² (≈ {p} ping, computed from walls)",
 };

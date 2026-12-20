@@ -6,6 +6,7 @@ import { DEFAULTS } from "../shapes/library.js";
 import { EXT } from "../ext/registry.js";
 import { layerOf } from "../ext/plans.js";
 import { download, safeName, stamp } from "../io/file.js";
+import { roomsOf } from "../model/rooms.js";
 
 const r1 = v => Math.round(v * 100) / 100;
 
@@ -82,8 +83,15 @@ export function coreRows() {
         note: "",
       });
     if (open) rows.push({ group: t("底圖"), item: t("開口"), spec: "", qty: open, unit: t("處"), note: "" });
-    for (const r of S.BASE.rooms || [])
-      rows.push({ group: t("房間"), item: r.n, spec: r.s || "", qty: 1, unit: t("間"), note: "" });
+    for (const r of roomsOf(S.BASE).rooms)
+      rows.push({
+        group: t("房間"),
+        item: r.n,
+        spec: r.s || "",
+        qty: 1,
+        unit: t("間"),
+        note: r.m2 ? t("{m} m²（約 {p} 坪，依牆線自動計算）", { m: r.m2, p: r.ping }) : "",
+      });
   }
   return rows;
 }

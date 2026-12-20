@@ -21,7 +21,7 @@ const APP_CSS = [
   "css/mcp.css",
 ];
 const GUIDES = ["guide.html", "guide.en.html"];
-const COPY = ["PROMPT.md", "LICENSE", "CNAME", ".nojekyll", "examples", "docs"];
+const COPY = ["PROMPT.md", "LICENSE", "CNAME", ".nojekyll", "examples", "docs", "tex"];
 
 fs.rmSync(DIST, { recursive: true, force: true });
 fs.mkdirSync(path.join(DIST, "assets"), { recursive: true });

@@ -69,6 +69,12 @@ export const BUILTIN = [
     grout: "#a5a199",
     code: "30×60 cm",
   }),
+  M("floor-oak-wide", t("實木地板・橡木寬板"), "floor", "#b58a62", "plank", 120, {
+    pw: 20,
+    rough: 0.45,
+    code: "20×120 cm",
+    tex: "oak_wood_planks",
+  }),
   M("floor-engineered-teak", t("海島型木地板・柚木"), "floor", "#9a6a3f", "plank", 180, {
     pw: 15,
     rough: 0.5,
@@ -123,6 +129,11 @@ export const BUILTIN = [
     code: "30×60 cm",
   }),
   M("tile-wood", t("木紋磚 20×120"), "tile", "#b08d67", "plank", 120, plank(20, { rough: 0.5 })),
+  M("tile-long-white", t("長條馬賽克磚・白"), "tile", "#e9e4da", "brick", 30, {
+    rough: 0.25,
+    code: "2.5×12 cm",
+    tex: "long_white_tiles",
+  }),
   M("tile-subway", t("地鐵磚 7.5×15・白"), "tile", "#f2f2ef", "brick", 30, {
     tw: 15,
     th: 7.5,
@@ -173,6 +184,7 @@ export const BUILTIN = [
   M("paint-charcoal", t("乳膠漆・深炭灰"), "paint", "#3e4144", "plain", 100, { rough: 0.9 }),
   M("paint-navy", t("乳膠漆・深海藍"), "paint", "#2f3e55", "plain", 100, { rough: 0.9 }),
   M("paint-art-mineral", t("藝術塗料・礦物灰"), "paint", "#bdb6ab", "concrete", 150, { rough: 0.8 }),
+  M("paint-lime-white", t("灰泥・樂土白"), "paint", "#e4dfd7", "concrete", 120, { rough: 0.9, tex: "white_stucco" }),
   M("paint-microcement", t("礦物塗料・微水泥"), "paint", "#b8b2a8", "concrete", 150, { rough: 0.75 }),
   // 壁紙
   M("wp-plain", t("壁紙・素色米白"), "wallpaper", "#ede6da", "fabric", 8, { rough: 0.9, fine: 1 }),

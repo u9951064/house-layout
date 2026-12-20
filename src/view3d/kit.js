@@ -1,31 +1,9 @@
 // 3D 建模小工具：方塊、擠出、cm 為單位的 UV、內建通用材質（three 由呼叫端傳入，不在這裡 import）
+import { boxUV } from "../shapes/uv.js";
 
 export function makeKit(THREE) {
-  const setUV = (geom, ox = 0, oy = 0, oz = 0) => {
-    const p = geom.attributes.position,
-      n = geom.attributes.normal;
-    const uv = new Float32Array(p.count * 2);
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i) + ox,
-        y = p.getY(i) + oy,
-        z = p.getZ(i) + oz,
-        ax = Math.abs(n.getX(i)),
-        ay = Math.abs(n.getY(i)),
-        az = Math.abs(n.getZ(i));
-      if (ax >= ay && ax >= az) {
-        uv[i * 2] = z;
-        uv[i * 2 + 1] = y;
-      } else if (ay >= az) {
-        uv[i * 2] = x;
-        uv[i * 2 + 1] = z;
-      } else {
-        uv[i * 2] = x;
-        uv[i * 2 + 1] = y;
-      }
-    }
-    geom.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
-    return geom;
-  };
+  /** cm 為單位的盒狀投影 UV；opts 可帶 { grain: "V", seed }（見 shapes/uv.js） */
+  const setUV = (geom, ox = 0, oy = 0, oz = 0, opts = {}) => boxUV(THREE, geom, { ...opts, ox, oy, oz });
   const shadow = m => {
     m.castShadow = true;
     m.receiveShadow = true;
@@ -92,7 +70,58 @@ export function makeKit(THREE) {
     }
     return extrude(parent, [...L, ...R.reverse()], h, mat, y0);
   };
-  return { THREE, setUV, box, boxAt, cyl, sphere, extrude, strip, shadow };
+  /**
+   * 軟包方塊（沙發墊、床墊、枕頭、椅墊）：圓角＋頂面中央微微鼓起，法線平滑
+   * 中心在 (cx, cy, cz)；o = { r 圓角, bulge 頂面鼓起 cm, sag 底面鼓起, seg 細分 }
+   */
+  const softGeom = (sx, sy, sz, o = {}) => {
+    const r = Math.max(0.2, Math.min(o.r ?? 3, sx / 2 - 0.05, sy / 2 - 0.05, sz / 2 - 0.05));
+    const seg = o.seg ?? 8;
+    const g = new THREE.BoxGeometry(sx, sy, sz, seg, Math.max(2, Math.round(seg * 0.6)), seg);
+    const p = g.attributes.position,
+      n = g.attributes.normal;
+    const hx = sx / 2 - r,
+      hy = sy / 2 - r,
+      hz = sz / 2 - r;
+    const v = new THREE.Vector3(),
+      c = new THREE.Vector3(),
+      off = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i);
+      c.set(Math.max(-hx, Math.min(hx, v.x)), Math.max(-hy, Math.min(hy, v.y)), Math.max(-hz, Math.min(hz, v.z)));
+      off.subVectors(v, c);
+      if (off.lengthSq() < 1e-9) off.fromBufferAttribute(n, i);
+      off.normalize();
+      v.copy(c).addScaledVector(off, r);
+      // 頂面鼓起（中央最高，邊緣為 0）
+      const ux = Math.min(1, Math.abs(v.x) / (sx / 2)),
+        uz = Math.min(1, Math.abs(v.z) / (sz / 2));
+      const puff = (1 - ux * ux) * (1 - uz * uz);
+      if (o.bulge && v.y > 0) v.y += o.bulge * puff * (v.y / (sy / 2));
+      if (o.sag && v.y < 0) v.y += o.sag * puff * (v.y / (sy / 2));
+      p.setXYZ(i, v.x, v.y, v.z);
+    }
+    g.computeVertexNormals();
+    setUV(g);
+    return g;
+  };
+  /** 放一個軟包方塊：最小角 (x, y, z)、尺寸 sx×sy×sz；回傳 mesh（可再設 rotation，繞中心） */
+  const soft = (parent, x, y, z, sx, sy, sz, mat, o) => {
+    const m = shadow(new THREE.Mesh(softGeom(sx, sy, sz, o), mat));
+    m.position.set(x + sx / 2, y + sy / 2, z + sz / 2);
+    if (parent) parent.add(m);
+    return m;
+  };
+  /** 錐形圓腳：底面中心 (x, z)，上粗下細 */
+  const leg = (parent, x, z, h, rTop, rBot, mat, y = 0) => {
+    const g = new THREE.CylinderGeometry(rTop, rBot, h, 16);
+    g.translate(0, h / 2, 0);
+    const m = shadow(new THREE.Mesh(g, mat));
+    m.position.set(x, y, z);
+    parent.add(m);
+    return m;
+  };
+  return { THREE, setUV, box, boxAt, cyl, sphere, extrude, strip, shadow, softGeom, soft, leg };
 }
 
 /** 通用材質（家具預設色）；每個檢視一份，卸載時 dispose */

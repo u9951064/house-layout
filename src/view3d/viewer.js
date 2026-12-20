@@ -3,6 +3,11 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RectAreaLightUniformsLib } from "three/addons/lights/RectAreaLightUniformsLib.js";
 import { cctHex } from "../shapes/decor.js";
 import { t } from "../core/i18n.js";
@@ -13,7 +18,8 @@ import { renderItems } from "../canvas/items.js";
 import { setSel } from "../canvas/selection.js";
 import { LAYERS, onChange } from "../ext/registry.js";
 import { spec } from "../ext/heights.js";
-import { getMat, openMatPicker } from "../materials/index.js";
+import { addFabricDetail, getMat, openMatPicker, threeMaterial } from "../materials/index.js";
+import { paletteKit } from "../materials/palette.js";
 import { download, safeName, stamp } from "../io/file.js";
 import { dname } from "../project/project.js";
 import { makeMats } from "./kit.js";
@@ -31,6 +37,8 @@ const LAYER_NAMES = {
   hvac: "空調風管",
 };
 const OPT_KEY = "hl-3d";
+/** 室內 HDR 環境光（CC0：Poly Haven「Brown Photostudio 02」，Sergej Majboroda） */
+const ENV_HDR = "tex/env/brown_photostudio_02_1k.hdr";
 // 資料變動通知：registry 沒有取消訂閱，所以只註冊一次，轉給目前掛載中的檢視器
 let listener = null;
 onChange(why => listener && listener(why));
@@ -44,6 +52,7 @@ function loadOpts() {
     doll: true,
     night: false,
     shadows: true,
+    ao: true,
     labels: false,
     wallTop: "ceil",
     eye: 160,
@@ -69,7 +78,7 @@ export function mountViewer(host) {
   const stage = host.querySelector(".v3d-stage");
   const hint = host.querySelector(".v3d-hint");
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.95;
@@ -79,8 +88,31 @@ export function mountViewer(host) {
 
   const scene = new THREE.Scene();
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  // 環境光：先用內建的簡易房間（立即可用），再換成真實室內 HDR（CC0，Poly Haven），反射與漫射更自然
+  let envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environment = envTex;
+  let disposed = false,
+    envEquirect = null; // 原始 HDR（寫實算圖用）
+  new HDRLoader().load(
+    ENV_HDR,
+    hdr => {
+      if (disposed) return hdr.dispose();
+      const t2 = pmrem.fromEquirectangular(hdr).texture;
+      hdr.mapping = THREE.EquirectangularReflectionMapping;
+      envEquirect = hdr;
+      disposed = true;
+      if (tracer) tracer.stop();
+      envTex.dispose();
+      if (envEquirect) envEquirect.dispose();
+      gtao.dispose();
+      composer.dispose();
+      envTex = t2;
+      scene.environment = envTex;
+      dirty = true;
+    },
+    undefined,
+    () => {}, // 離線或找不到檔案：維持簡易環境
+  );
   const hemi = new THREE.HemisphereLight(0xffffff, 0x9d968a, 0.7);
   const amb = new THREE.AmbientLight(0xffffff, 0.25);
   const sun = new THREE.DirectionalLight(0xfff4e5, 2.2);
@@ -88,8 +120,12 @@ export function mountViewer(host) {
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 1.5;
+  sun.shadow.radius = 4; // 柔邊陰影（PCF 取樣半徑）
   scene.add(hemi, amb, sun, sun.target);
   const M = makeMats(THREE);
+  // 家具預設布料加上真實布紋
+  for (const k of ["fabric", "fabricLight", "cushion", "mattress"]) addFabricDetail(THREE, M[k], "linen");
+  for (const k of ["fabricWarm", "pillow"]) addFabricDetail(THREE, M[k], "boucle");
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), M.ground);
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.6;
@@ -99,6 +135,23 @@ export function mountViewer(host) {
   const persp = new THREE.PerspectiveCamera(50, 1, 5, 40000);
   const ortho = new THREE.OrthographicCamera(-500, 500, 500, -500, 1, 40000);
   let camera = persp;
+  // 環境遮蔽（GTAO）：角落、櫃底、溝縫的接觸陰影；鏡頭移動時用一般渲染，停下來才補算 AO（只在透視相機）
+  const composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, persp));
+  const gtao = new GTAOPass(scene, persp, 512, 512, undefined, {
+    radius: 45,
+    distanceExponent: 1.4,
+    thickness: 12,
+    scale: 1.1,
+    samples: 16,
+    distanceFallOff: 1,
+  });
+  gtao.blendIntensity = 0.85;
+  composer.addPass(gtao);
+  composer.addPass(new OutputPass());
+  const useAO = () => opts.ao && camera === persp && !opts.night;
+  /** 最終畫面：靜止時含 AO */
+  const renderFinal = () => (useAO() ? composer.render() : renderer.render(scene, camera));
   const controls = new OrbitControls(persp, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.12;
@@ -122,7 +175,8 @@ export function mountViewer(host) {
       scene.remove(model);
       disposeTree(model);
     }
-    built = buildScene(THREE, { ...opts, M });
+    // 配色方案：沒有指定材質的家具（沙發、桌子…）跟著方案的布料與木頭
+    built = buildScene(THREE, { ...opts, M: paletteKit(M, id => threeMaterial(THREE, id), spec()) });
     model = built.group;
     scene.add(model);
     const r = built.rect;
@@ -251,6 +305,18 @@ export function mountViewer(host) {
     saveOpts();
     dirty = true;
   }
+  /** 指定視點：eye、target 為平面座標 [x, y, 高度 cm]（室內透視截圖用） */
+  function look(eye, target, fov) {
+    preset("iso");
+    persp.position.set(eye[0], eye[2], eye[1]);
+    controls.target.set(target[0], target[2], target[1]);
+    if (fov) {
+      persp.fov = fov;
+      persp.updateProjectionMatrix();
+    }
+    controls.update();
+    dirty = true;
+  }
   function preset(name) {
     const { cx, cz, R } = centerInfo;
     if (opts.mode !== "orbit") {
@@ -263,6 +329,7 @@ export function mountViewer(host) {
       applyVisibility();
       syncToolbar();
     }
+    if (persp.fov !== 50) ((persp.fov = 50), persp.updateProjectionMatrix());
     const D = R * 1.25;
     const pos = {
       front: [cx, R * 0.55, cz + D],
@@ -477,6 +544,7 @@ export function mountViewer(host) {
     const w = Math.max(1, stage.clientWidth),
       h = Math.max(1, stage.clientHeight);
     renderer.setSize(w, h, false);
+    composer.setSize(w, h);
     renderer.domElement.style.width = w + "px";
     renderer.domElement.style.height = h + "px";
     persp.aspect = w / h;
@@ -491,7 +559,8 @@ export function mountViewer(host) {
   }
   const ro = new ResizeObserver(resize);
   ro.observe(stage);
-  let last = performance.now();
+  let last = performance.now(),
+    aoAt = 0;
   function loop(now) {
     raf = requestAnimationFrame(loop);
     const dt = Math.min(0.1, (now - last) / 1000);
@@ -504,6 +573,10 @@ export function mountViewer(host) {
     if (dirty || walk.keys.size) {
       renderer.render(scene, camera);
       dirty = false;
+      aoAt = now + 220;
+    } else if (aoAt && now >= aoAt) {
+      aoAt = 0;
+      if (useAO()) composer.render();
     }
   }
 
@@ -535,7 +608,7 @@ export function mountViewer(host) {
 
   // —— 匯出 ——
   async function exportPNG() {
-    renderer.render(scene, camera);
+    renderFinal();
     const url = renderer.domElement.toDataURL("image/png");
     const blob = await (await fetch(url)).blob();
     download(`${safeName()}-${dname()}-3D-${stamp()}.png`, blob);
@@ -554,6 +627,7 @@ export function mountViewer(host) {
     q("#v3Doll").checked = opts.doll;
     q("#v3Night").checked = opts.night;
     q("#v3Shadow").checked = opts.shadows;
+    q("#v3AO").checked = opts.ao;
     q("#v3Labels").checked = opts.labels;
     q("#v3WallTop").value = opts.wallTop;
     q("#v3Eye").value = opts.eye;
@@ -614,6 +688,11 @@ export function mountViewer(host) {
     applyNight();
     rebuild();
   });
+  on("#v3AO", "change", e => {
+    opts.ao = e.target.checked;
+    saveOpts();
+    dirty = true;
+  });
   on("#v3Labels", "change", e => {
     opts.labels = e.target.checked;
     saveOpts();
@@ -651,6 +730,45 @@ export function mountViewer(host) {
     }
   });
   on("#v3Shot", "click", exportPNG);
+  // —— 寫實算圖（WebGPU 路徑追蹤）——
+  let tracer = null;
+  on("#v3Trace", "click", async () => {
+    if (tracer) return;
+    const { startTrace, traceSupported } = await import("./trace.js");
+    if (!traceSupported())
+      return toast(t("這個瀏覽器不支援 WebGPU，無法寫實算圖（請用最新版 Chrome、Edge 或 Safari）"));
+    if (walk.active) walk.keys.clear();
+    try {
+      tracer = await startTrace({
+        THREE,
+        scene,
+        camera,
+        host: stage,
+        envEquirect: opts.night ? null : envEquirect,
+        exposure: renderer.toneMappingExposure,
+        onSave: async url => {
+          download(`${safeName()}-${dname()}-render-${stamp()}.png`, await (await fetch(url)).blob());
+          toast(t("已匯出 3D 圖片"));
+        },
+        onClose: () => {
+          tracer = null;
+          dirty = true;
+        },
+      });
+    } catch (e) {
+      console.warn(e);
+      tracer = null;
+      toast(t("寫實算圖無法啟動：{e}", { e: e.message || e }));
+    }
+  });
+  // —— 匯出 GLB（給 Blender、SketchUp 等）——
+  on("#v3Glb", "click", async () => {
+    toast(t("正在匯出 3D 模型…"));
+    const { exportGLB } = await import("./export3d.js");
+    const r = await exportGLB({ doors: opts.doors, M: paletteKit(M, id => threeMaterial(THREE, id), spec()) });
+    download(`${safeName()}-${dname()}-${stamp()}.glb`, r.blob);
+    toast(t("已匯出 GLB：{n} 個物件、{l} 盞燈", { n: r.items, l: r.lights }));
+  });
   const escKey = e => {
     if (e.key === "Escape" && brush) {
       brush = null;
@@ -658,6 +776,9 @@ export function mountViewer(host) {
     }
   };
   window.addEventListener("keydown", escKey);
+  // 材質貼圖下載完成 → 重畫
+  const onTex = () => (dirty = true);
+  window.addEventListener("hl:tex", onTex);
 
   listener = why => {
     if (why === "view" || why === "tool") return;
@@ -668,7 +789,7 @@ export function mountViewer(host) {
       scene,
       /** 立即渲染並回傳 PNG data URL（MCP 截圖用） */
       snapshot: () => {
-        renderer.render(scene, camera);
+        renderFinal();
         return renderer.domElement.toDataURL("image/png");
       },
       get model() {
@@ -684,6 +805,7 @@ export function mountViewer(host) {
       apply,
       setMode,
       preset,
+      look,
       setDoors: v => {
         opts.doors = v;
         syncToolbar();
@@ -737,10 +859,15 @@ export function mountViewer(host) {
       window.removeEventListener("keydown", kd);
       window.removeEventListener("keyup", ku);
       window.removeEventListener("keydown", escKey);
+      window.removeEventListener("hl:tex", onTex);
       controls.dispose();
       if (model) disposeTree(model);
       if (selBox) selBox.geometry.dispose();
-      for (const m of Object.values(M)) m.dispose();
+      for (const m of Object.values(M)) {
+        m.normalMap?.dispose();
+        m.roughnessMap?.dispose();
+        m.dispose();
+      }
       ground.geometry.dispose();
       envTex.dispose();
       pmrem.dispose();
@@ -768,6 +895,7 @@ function toolbarHTML(o) {
     <label title="${t("視線前方的牆自動隱藏（娃娃屋檢視）")}"><input type="checkbox" id="v3Doll"> ${t("牆體透明")}</label>
     <label><input type="checkbox" id="v3Night"> ${t("夜間模式")}</label>
     <label><input type="checkbox" id="v3Shadow"> ${t("陰影")}</label>
+    <label title="${t("環境遮蔽：角落、櫃底與溝縫的接觸陰影（鏡頭停下來時計算）")}"><input type="checkbox" id="v3AO"> ${t("擬真陰影")}</label>
     <label><input type="checkbox" id="v3Labels"> ${t("房間名稱")}</label>
     <label>${t("牆高")} <select id="v3WallTop"><option value="ceil">${t("到天花板")}</option><option value="slab">${t("到樓板")}</option></select></label>
     <label id="v3EyeL">${t("視角高度")} <input type="number" id="v3Eye" min="30" max="260" step="5" style="width:58px"> cm</label>
@@ -778,6 +906,8 @@ function toolbarHTML(o) {
     <span class="tsep"></span>
     <button class="tb" id="v3Brush" title="${t("材質刷：選一個材質後點牆面、地板、天花或物件套用")}"></button>
     <button class="tb" id="v3Shot" title="${t("把目前畫面存成 PNG")}">📷 ${t("匯出圖片")}</button>
+    <button class="tb" id="v3Trace" title="${t("用路徑追蹤算出接近照片的畫面（需要 WebGPU，越等越清楚）")}">✨ ${t("寫實算圖")}</button>
+    <button class="tb" id="v3Glb" title="${t("匯出 3D 模型（GLB，公尺），可在 Blender、SketchUp 開啟")}">📦 GLB</button>
   </div>
   <div class="v3d-stage"><div class="v3d-hint"></div></div>
 </div>`;
