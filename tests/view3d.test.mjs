@@ -114,7 +114,8 @@ test("門片開關、夜間模式、剖切不會出錯", async () => {
 });
 
 test("匯出 3D 圖片", async () => {
-  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#v3Shot")]);
+  // CI 用軟體 GPU（swiftshader），含環境遮蔽的最終畫面可能要算超過 30 秒
+  const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 90000 }), page.click("#v3Shot")]);
   assert.match(dl.suggestedFilename(), /3D.*\.png$/);
 });
 
