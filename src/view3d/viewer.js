@@ -3,6 +3,8 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { RectAreaLightUniformsLib } from "three/addons/lights/RectAreaLightUniformsLib.js";
+import { cctHex } from "../shapes/decor.js";
 import { t } from "../core/i18n.js";
 import { state } from "../core/store.js";
 import { esc, toast } from "../core/dom.js";
@@ -108,6 +110,7 @@ export function mountViewer(host) {
     selBox = null,
     lastSel = undefined,
     nightLights = [],
+    rectLibReady = false,
     raf = 0,
     dirty = true,
     brush = null,
@@ -166,6 +169,22 @@ export function mountViewer(host) {
         p.position.set(L.x, L.y, L.z);
         scene.add(p);
         nightLights.push(p);
+      }
+      // 裝飾燈（LED 燈條、間接照明）：依標記建立面光源，模擬洗牆、洗地、打天花的光暈
+      const marks = [];
+      built.group.traverseVisible(o => o.userData.decorLight && marks.length < 48 && marks.push(o));
+      if (marks.length && !rectLibReady) (RectAreaLightUniformsLib.init(), (rectLibReady = true));
+      const wp = new THREE.Vector3(),
+        wq = new THREE.Quaternion();
+      for (const o of marks) {
+        const d = o.userData.decorLight;
+        const l = new THREE.RectAreaLight(cctHex(d.cct || 3000), 6 * (d.power || 1), d.w, d.h);
+        o.getWorldPosition(wp);
+        o.getWorldQuaternion(wq);
+        l.position.copy(wp);
+        l.quaternion.copy(wq);
+        scene.add(l);
+        nightLights.push(l);
       }
       if (!nightLights.length) {
         const r = centerInfo;

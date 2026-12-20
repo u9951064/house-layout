@@ -352,6 +352,15 @@ export const DRAW2D = {
     for (let y = d * 0.62; y < d - 2; y += 3) L(g, 4, y, w - 4, y);
     TX(g, w / 2, d * 0.35, "AC", Math.min(10, d * 0.3));
   },
+  // 室外機：正面（+y）出風，左側風扇、右側壓縮機
+  acOutdoor(g, w, d) {
+    R(g, 0, 0, w, d, "s");
+    const fw = Math.min(w * 0.62, w - 6);
+    L(g, fw, 2, fw, d - 2);
+    L(g, 3, d - 2, fw - 3, d - 2, "t");
+    for (let x = 6; x < fw - 2; x += 5) L(g, x, d * 0.45, x, d - 4);
+    TX(g, fw + (w - fw) / 2, d / 2, "ODU", Math.min(8, d * 0.3));
+  },
   wire,
   conduit: wire,
 };

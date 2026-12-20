@@ -16,12 +16,23 @@ export const KITCHEN_CATALOG = {
 };
 export const KITCHEN_TYPES = KITCHEN_CATALOG.items.map(i => i.type);
 
+/** 水槽龍頭的 x 位置：faucet＝L（左角）／C（中間）／R（右角）；drinkTap 時飲水機龍頭放另一側角落 */
+export function sinkTaps(it, w) {
+  const inset = Math.min(9, w / 6),
+    pos = { L: inset, C: w / 2, R: w - inset },
+    f = ["L", "C", "R"].includes(it.faucet) ? it.faucet : "C";
+  const drink = it.drinkTap ? (f === "L" ? pos.R : f === "R" ? pos.L : pos.R) : null;
+  return { faucet: f === "C" && drink != null && drink === pos.R ? w / 2 - inset / 2 : pos[f], drink };
+}
+
 // —— 平面圖例（正面朝 +y）——
 export const KITCHEN_DRAW = {
-  kitchenSink(g, w, d) {
-    R(g, 0, 0, w, d, "s", 2);
+  kitchenSink(g, w, d, it = {}) {
+    R(g, 0, 0, w, d, it.under ? "d" : "s", 2);
     R(g, 4, d * 0.22, w - 8, d * 0.7, "t", 4);
-    C(g, w / 2, d * 0.1, 1.8, "t");
+    const { faucet, drink } = sinkTaps(it, w);
+    C(g, faucet, d * 0.1, 1.8, "t");
+    if (drink != null) C(g, drink, d * 0.1, 1.1, "t");
     C(g, w / 2, d * 0.6, 1.5, "t");
   },
   ihCooktop(g, w, d) {
@@ -64,21 +75,34 @@ export const KITCHEN_BUILD3D = {
       d = it.d,
       y = itemElev(it),
       depth = 20,
-      rim = 3;
-    // 槽口（四邊框）與下凹槽體（槽底在檯面下 20 cm）
-    box(THREE, g, 0, y, 0, w, 0.6, rim, M.steel);
-    box(THREE, g, 0, y, d - rim, w, 0.6, rim, M.steel);
-    box(THREE, g, 0, y, 0, rim, 0.6, d, M.steel);
-    box(THREE, g, w - rim, y, 0, rim, 0.6, d, M.steel);
-    box(THREE, g, rim, y - depth, rim, w - 2 * rim, 0.6, d - 2 * rim, M.steelDark);
-    box(THREE, g, rim, y - depth, rim, 0.6, depth, d - 2 * rim, M.steel);
-    box(THREE, g, w - rim - 0.6, y - depth, rim, 0.6, depth, d - 2 * rim, M.steel);
-    box(THREE, g, rim, y - depth, rim, w - 2 * rim, depth, 0.6, M.steel);
-    box(THREE, g, rim, y - depth, d - rim - 0.6, w - 2 * rim, depth, 0.6, M.steel);
-    // 鵝頸龍頭（靠背側）
-    cyl(THREE, g, w / 2, y, 1.5, 1.6, 32, M.steel);
-    box(THREE, g, w / 2 - 1, y + 30, 1.5, 2, 2, 16, M.steel);
-    cyl(THREE, g, w / 2, y + 24, 16.5, 1, 6, M.steel);
+      rim = 3,
+      t = 0.6;
+    // 上崁：槽口四邊框壓在檯面上；下崁（it.under）：槽口藏在檯面下（檯面依水槽開孔）
+    if (!it.under) {
+      box(THREE, g, 0, y, 0, w, t, rim, M.steel);
+      box(THREE, g, 0, y, d - rim, w, t, rim, M.steel);
+      box(THREE, g, 0, y, 0, rim, t, d, M.steel);
+      box(THREE, g, w - rim, y, 0, rim, t, d, M.steel);
+    }
+    // 下凹槽體：槽底在檯面下 20 cm
+    box(THREE, g, rim, y - depth, rim, w - 2 * rim, t, d - 2 * rim, M.steelDark);
+    box(THREE, g, rim, y - depth, rim, t, depth, d - 2 * rim, M.steel);
+    box(THREE, g, w - rim - t, y - depth, rim, t, depth, d - 2 * rim, M.steel);
+    box(THREE, g, rim, y - depth, rim, w - 2 * rim, depth, t, M.steel);
+    box(THREE, g, rim, y - depth, d - rim - t, w - 2 * rim, depth, t, M.steel);
+    // 排水孔
+    cyl(THREE, g, w / 2, y - depth + t, d * 0.6, 3.5, 0.3, M.dark);
+    // 龍頭：鵝頸龍頭（it.faucet＝L／C／R）；廚下式飲水機龍頭（it.drinkTap）在另一側角落
+    const { faucet, drink } = sinkTaps(it, w),
+      zb = 1.5;
+    cyl(THREE, g, faucet, y, zb, 1.6, 32, M.steel);
+    box(THREE, g, faucet - 1, y + 30, zb, 2, 2, 16, M.steel);
+    cyl(THREE, g, faucet, y + 24, zb + 15, 1, 6, M.steel);
+    if (drink != null) {
+      cyl(THREE, g, drink, y, zb, 1, 26, M.steel, 20);
+      box(THREE, g, drink - 0.6, y + 24.5, zb, 1.2, 1.2, 11, M.steel);
+      cyl(THREE, g, drink, y + 21, zb + 10.5, 0.6, 3.5, M.steel, 16);
+    }
     return g;
   },
   ihCooktop(it, ctx) {

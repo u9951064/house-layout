@@ -5,6 +5,7 @@ import { itemElev, itemH, spec } from "../ext/heights.js";
 import { getMat, svgPattern } from "../materials/index.js";
 import { P } from "./catalog.js";
 import { itemMat } from "./helpers.js";
+import { parseLed } from "../shapes/decor.js";
 
 const svgRoot = () => document.getElementById("svg");
 const fillOf = (it, key = "mat") => {
@@ -110,6 +111,27 @@ function curtainBoxDraw(g, w, d) {
   if (w > 60) small(g, w / 2, d / 2 + 3, t("窗簾盒"), 8);
 }
 function wallFinDraw(style) {
+  const body = wallFinBody2d(style);
+  return (g, w, d, it) => {
+    body(g, w, d, it);
+    if (parseLed(it.led).edges.size)
+      el(
+        "line",
+        {
+          x1: 0,
+          y1: Math.max(d, 2) + 1.5,
+          x2: w,
+          y2: Math.max(d, 2) + 1.5,
+          stroke: "#f59e0b",
+          "stroke-width": 1.2,
+          "stroke-dasharray": "6 2 1 2",
+          opacity: parseLed(it.led).back ? 0.6 : 1,
+        },
+        g,
+      );
+  };
+}
+function wallFinBody2d(style) {
   return (g, w, d, it) => {
     el(
       "rect",

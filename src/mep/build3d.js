@@ -1,4 +1,5 @@
 // 水電空調 3D 模型與立面圖（局部座標：原點＝物件平面左上角、地面 y=0；elev 在這裡自行套用）
+import { t } from "../core/i18n.js";
 import { el } from "../core/dom.js";
 import { itemElev, itemH, spec } from "../ext/heights.js";
 import { DUCT_TYPES, LIGHT_TYPES, POWER_TYPES, SWITCH_TYPES, isCeilDev } from "./catalog.js";
@@ -83,6 +84,8 @@ export function build3d(it, ctx) {
   if (type === "wire" || type === "conduit") return g;
   if (LIGHT_TYPES.has(type)) {
     const lit = K.glow(cctColor(val(it, "cct") || 3000));
+    // 吊掛類燈具的天花面：elev＋高度（預設 elev 已依所在位置的局部天花計算）
+    const ceilTop = e + h;
     const cx = w / 2,
       cz = d / 2,
       r = Math.min(w, d) / 2;
@@ -101,7 +104,7 @@ export function build3d(it, ctx) {
         break;
       case "pendant": {
         const drop = val(it, "drop") || 60,
-          top = S.ceilH;
+          top = ceilTop;
         K.cyl(g, cx, top - drop, cz, 0.3, drop, K.std("#111"), 6);
         const shade = new THREE.Mesh(
           new THREE.ConeGeometry(r, 22, 32, 1, true),
@@ -114,11 +117,11 @@ export function build3d(it, ctx) {
         break;
       }
       case "trackLight": {
-        K.box(g, 0, S.ceilH - 3, d / 2 - 1.5, w, 3, 3, K.std("#111"));
+        K.box(g, 0, ceilTop - 3, d / 2 - 1.5, w, 3, 3, K.std("#111"));
         const n = val(it, "heads") || 3;
         for (let i = 0; i < n; i++) {
-          K.cyl(g, ((i + 0.5) * w) / n, S.ceilH - 14, d / 2, 3, 11, K.std("#111"));
-          K.cyl(g, ((i + 0.5) * w) / n, S.ceilH - 14.2, d / 2, 2.2, 0.3, lit);
+          K.cyl(g, ((i + 0.5) * w) / n, ceilTop - 14, d / 2, 3, 11, K.std("#111"));
+          K.cyl(g, ((i + 0.5) * w) / n, ceilTop - 14.2, d / 2, 2.2, 0.3, lit);
         }
         break;
       }
@@ -131,13 +134,13 @@ export function build3d(it, ctx) {
         K.box(g, w / 2 - 4, e - 8, 2, 8, 16, Math.min(d, 10) - 2, lit);
         break;
       case "fanLight": {
-        K.cyl(g, cx, S.ceilH - 30, cz, 0.8, 30, K.std("#333"));
-        K.cyl(g, cx, S.ceilH - 38, cz, 10, 10, K.std("#333"));
-        K.cyl(g, cx, S.ceilH - 40, cz, 8, 2, lit);
+        K.cyl(g, cx, ceilTop - 30, cz, 0.8, 30, K.std("#333"));
+        K.cyl(g, cx, ceilTop - 38, cz, 10, 10, K.std("#333"));
+        K.cyl(g, cx, ceilTop - 40, cz, 8, 2, lit);
         for (let k = 0; k < 3; k++) {
           const b = new THREE.Mesh(new THREE.BoxGeometry(r - 10, 0.8, 12), K.std("#7c5a3a"));
           const a = (k * 2 * Math.PI) / 3;
-          b.position.set(cx + Math.cos(a) * (r / 2 + 5), S.ceilH - 33, cz + Math.sin(a) * (r / 2 + 5));
+          b.position.set(cx + Math.cos(a) * (r / 2 + 5), ceilTop - 33, cz + Math.sin(a) * (r / 2 + 5));
           b.rotation.y = -a;
           g.add(b);
         }
@@ -159,17 +162,47 @@ export function build3d(it, ctx) {
     }
     // 牆面面板：中心高度 = elev，貼在物件背面（牆側）
     const big = type === "panel" || type === "weakBox" || type === "intercom";
-    const pw = big ? w : Math.min(w, type.startsWith("sw") || type === "dimmer" || type === "smartSw" ? 7 : 12),
-      ph = big ? h : 12,
+    const isSw = SWITCH_TYPES.has(type),
+      horiz = isSw && val(it, "orient") !== "v";
+    // 開關面板：預設橫式 12×7；it.orient＝"v" 為直式 7×12
+    const pw = big ? w : horiz ? Math.min(w, 12) : Math.min(w, isSw ? 7 : 12),
+      ph = big ? h : horiz ? 7 : 12,
       pd = big ? Math.min(d, 12) : 1.2;
     const m = type === "panel" ? K.std("#d4d4d8") : type === "wallCap" ? metal : white;
     K.box(g, w / 2 - pw / 2, e - ph / 2, 0, pw, ph, pd, m);
+    if (isSw) {
+      // 按鍵：沿面板長向並排
+      const n = Math.max(1, val(it, "gang") || 1),
+        key = K.std("#e7e5e4");
+      for (let i = 0; i < n; i++)
+        horiz
+          ? K.box(g, w / 2 - pw / 2 + 1 + (i * (pw - 2)) / n, e - ph / 2 + 1, pd, (pw - 2) / n - 0.4, ph - 2, 0.3, key)
+          : K.box(g, w / 2 - pw / 2 + 1, e - ph / 2 + 1 + (i * (ph - 2)) / n, pd, pw - 2, (ph - 2) / n - 0.4, 0.3, key);
+    }
     if (type === "panel") K.box(g, w / 2 - pw / 2 + 2, e - ph / 2 + 2, pd, pw - 4, ph - 4, 0.4, K.std("#a1a1aa"));
     return g;
   }
   // 空調設備
   if (type === "ervUnit" || type === "acIndoor") {
     K.box(g, 0, e, 0, w, h, d, K.std(type === "ervUnit" ? "#cbd5e1" : "#e5e7eb", { metalness: 0.3 }));
+    return g;
+  }
+  if (type === "acOutdoor") {
+    // 室外機：機身＋正面（+z）風扇格柵＋右側檢修蓋
+    const body = K.std("#e7e5e4", { metalness: 0.2 }),
+      dark = K.std("#3f3f46"),
+      fw = Math.min(w * 0.62, w - 6),
+      r = Math.min(fw, h) * 0.4;
+    K.box(g, 0, e + 3, 0, w, h - 3, d, body);
+    K.box(g, 3, e, 3, 5, 3, d - 6, dark);
+    K.box(g, w - 8, e, 3, 5, 3, d - 6, dark);
+    const fan = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1, 32), dark);
+    fan.rotation.x = Math.PI / 2;
+    fan.position.set(fw / 2, e + 3 + (h - 3) / 2, d + 0.3);
+    g.add(fan);
+    for (let k = -2; k <= 2; k++)
+      K.box(g, fw / 2 - r, e + 3 + (h - 3) / 2 + k * r * 0.4, d + 0.8, 2 * r, 0.6, 0.4, metal);
+    K.box(g, fw + 2, e + h * 0.55, d, w - fw - 5, h * 0.3, 0.4, K.std("#d6d3d1"));
     return g;
   }
   if (type === "diffuser" || type === "grille") {
@@ -185,9 +218,8 @@ export function build3d(it, ctx) {
 }
 
 /** 立面圖：x∈[0,w]、y＝−高度（地面 y=0） */
-export function elev2d(g, it, ctx) {
-  const S = (ctx && ctx.spec) || spec(),
-    w = it.w,
+export function elev2d(g, it) {
+  const w = it.w,
     type = it.type,
     e = itemElev(it),
     h = itemH(it),
@@ -231,16 +263,13 @@ export function elev2d(g, it, ctx) {
     return;
   }
   if (type === "pendant") {
-    const drop = val(it, "drop") || 60;
-    el(
-      "line",
-      { x1: w / 2, y1: -S.ceilH, x2: w / 2, y2: -(S.ceilH - drop), stroke: "#262626", "stroke-width": 0.6 },
-      g,
-    );
+    const drop = val(it, "drop") || 60,
+      top = e + h;
+    el("line", { x1: w / 2, y1: -top, x2: w / 2, y2: -(top - drop), stroke: "#262626", "stroke-width": 0.6 }, g);
     el(
       "path",
       {
-        d: `M${w / 2 - 6} ${-(S.ceilH - drop)} L${w / 2 + 6} ${-(S.ceilH - drop)} L${w} ${-(S.ceilH - drop - 22)} L0 ${-(S.ceilH - drop - 22)} Z`,
+        d: `M${w / 2 - 6} ${-(top - drop)} L${w / 2 + 6} ${-(top - drop)} L${w} ${-(top - drop - 22)} L0 ${-(top - drop - 22)} Z`,
         ...line,
       },
       g,
@@ -251,9 +280,24 @@ export function elev2d(g, it, ctx) {
     el("rect", { x: 0, y: -1.5, width: w, height: 1.5, ...line }, g);
     return;
   }
+  if (type === "acOutdoor") {
+    const fw = Math.min(w * 0.62, w - 6),
+      r = Math.min(fw, h) * 0.4;
+    el("rect", { x: 0, y: -(e + h), width: w, height: h, rx: 1.5, ...line }, g);
+    el("circle", { cx: fw / 2, cy: -(e + h / 2), r, ...line }, g);
+    for (let k = -2; k <= 2; k++) {
+      const y = -(e + h / 2) + k * r * 0.4,
+        dx = Math.sqrt(Math.max(0, r * r - (k * r * 0.4) ** 2));
+      el("line", { x1: fw / 2 - dx, y1: y, x2: fw / 2 + dx, y2: y, stroke: "#262626", "stroke-width": 0.4 }, g);
+    }
+    el("line", { x1: fw, y1: -(e + h - 2), x2: fw, y2: -(e + 2), stroke: "#262626", "stroke-width": 0.5 }, g);
+    T(fw + (w - fw) / 2, -(e + h / 2), t("室外機"), 5);
+    return;
+  }
   const big = type === "panel" || type === "weakBox" || type === "intercom" || type === "wallLight";
-  const pw = big ? w : Math.min(w, SWITCH_TYPES.has(type) ? 7 : 12),
-    ph = big ? h : 12;
+  const horiz = SWITCH_TYPES.has(type) && val(it, "orient") !== "v";
+  const pw = big ? w : horiz ? Math.min(w, 12) : Math.min(w, SWITCH_TYPES.has(type) ? 7 : 12),
+    ph = big ? h : horiz ? 7 : 12;
   el("rect", { x: w / 2 - pw / 2, y: -e - ph / 2, width: pw, height: ph, rx: 0.8, ...line }, g);
   if (SWITCH_TYPES.has(type)) {
     const n = val(it, "gang") || 1;
@@ -262,9 +306,9 @@ export function elev2d(g, it, ctx) {
         "rect",
         {
           x: w / 2 - pw / 2 + 1 + (i * (pw - 2)) / n,
-          y: -e - 4,
+          y: -e - ph / 2 + 1.5,
           width: (pw - 2) / n - 0.6,
-          height: 8,
+          height: ph - 3,
           fill: "none",
           stroke: "#262626",
           "stroke-width": 0.5,

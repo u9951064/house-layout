@@ -107,6 +107,25 @@ test("立面圖：點元件庫卡片直接放到牆面前方（背靠牆、朝�
   assert.ok(await ev(id => !!document.querySelector(`#evDraw .ev-obj[data-id="${id}"]`), r.it.id));
 });
 
+test("立面圖：牆面造型板畫在最底層，不會蓋住前方的櫃子", async () => {
+  // 0 號牆面 1（室內側 y≈10）：造型板貼牆，電視櫃放在造型板前方
+  const ids = await ev(() => {
+    const fp = window.__fp;
+    const tv = fp.addItem(fp.DEFAULTS.cabTV, 100, 40);
+    const fin = fp.addItem(fp.DEFAULTS.wallPanel, 120, 20);
+    Object.assign(tv, { x: 40, y: 13, w: 120, d: 35, rot: 0 });
+    Object.assign(fin, { x: 20, y: 10, w: 200, d: 3, rot: 0 });
+    return [tv.id, fin.id];
+  });
+  // 切到別面再切回來，讓立面依新位置重畫
+  await page.click('.ev-face:not([data-k="0:1"])');
+  await page.click('.ev-face[data-k="0:1"]');
+  const order = await ev(() => [...document.querySelectorAll("#evDraw .ev-obj")].map(g => +g.dataset.id));
+  const [tvId, finId] = ids;
+  assert.ok(order.includes(tvId) && order.includes(finId), "order " + order);
+  assert.ok(order.indexOf(finId) < order.indexOf(tvId), "造型板應先畫（在下層）：" + order);
+});
+
 test("數量表：顯示表格並可匯出 CSV", async () => {
   await page.click('[data-view="sched"]');
   await page.waitForSelector(".sc-table");

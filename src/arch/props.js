@@ -3,6 +3,7 @@ import { t } from "../core/i18n.js";
 import { matFieldHTML, bindMatField } from "../materials/index.js";
 import { P } from "./catalog.js";
 import { CEIL_TYPES, CURTAIN_TYPES, DOOR_TYPES, FLOOR_TYPES, LEAF_STYLES, WALLFIN_TYPES, itemMat } from "./helpers.js";
+import { ledString, parseLed } from "../shapes/decor.js";
 
 const FLOOR_CATS = ["floor", "tile", "stone", "wood"],
   CEIL_CATS = ["ceiling", "paint", "wood", "metal"],
@@ -79,6 +80,75 @@ const ceilProps = {
     bindNum(api, it, "aGap", "gap", v => Math.max(4, v));
   },
 };
+/** LED 燈條：可多選的邊（上下左右）＋背光；圓角自動跟著相鄰的邊 */
+const LED_EDGES = [
+  ["top", "上"],
+  ["right", "右"],
+  ["bottom", "下"],
+  ["left", "左"],
+];
+function ledRow(it) {
+  const { edges, back } = parseLed(it.led);
+  const cb = (id, on, label) =>
+    `<label style="margin-right:6px;white-space:nowrap"><input id="${id}" type="checkbox" ${on ? "checked" : ""}>${label}</label>`;
+  return row(
+    t("LED 燈條"),
+    `<span>${LED_EDGES.map(([k, n]) => cb("aLed_" + k, edges.has(k), t(n))).join("")}${cb("aLed_halo", back, t("背光"))}</span>`,
+  );
+}
+function bindLed(api, it) {
+  const ids = [...LED_EDGES.map(([k]) => "aLed_" + k), "aLed_halo"];
+  for (const id of ids) {
+    const e = api.$(id);
+    if (!e) continue;
+    e.onchange = () => {
+      const edges = new Set(LED_EDGES.map(([k]) => k).filter(k => api.$("aLed_" + k).checked));
+      const v = ledString(edges, api.$("aLed_halo").checked);
+      if (v) it.led = v;
+      else delete it.led;
+      api.commit();
+      api.rerender();
+    };
+  }
+}
+/** 嵌入式水槽：安裝方式、龍頭位置、廚下式飲水機龍頭 */
+const sinkProps = {
+  html: it =>
+    `<b class="arch-h">${t("水槽")}</b>` +
+    row(
+      t("安裝方式"),
+      sel("aSinkMount", it.under ? "under" : "top", [
+        ["top", t("上崁（檯面上可見槽邊）")],
+        ["under", t("下崁（檯面開孔）")],
+      ]),
+    ) +
+    row(
+      t("龍頭位置"),
+      sel("aFaucet", it.faucet || "C", [
+        ["L", t("左角")],
+        ["C", t("中間")],
+        ["R", t("右角")],
+      ]),
+    ) +
+    row(
+      t("廚下式飲水機龍頭"),
+      `<input id="aDrink" type="checkbox" ${it.drinkTap ? "checked" : ""}> <span class="muted">${t("放在另一側角落")}</span>`,
+    ),
+  bind(it, api) {
+    const set = (id, fn) => {
+      const e = api.$(id);
+      if (e)
+        e.onchange = () => {
+          fn(e);
+          api.commit();
+          api.rerender();
+        };
+    };
+    set("aSinkMount", e => (e.value === "under" ? (it.under = true) : delete it.under));
+    set("aFaucet", e => (it.faucet = e.value));
+    set("aDrink", e => (e.checked ? (it.drinkTap = true) : delete it.drinkTap));
+  },
+};
 const wallFinProps = {
   html: it =>
     `<b class="arch-h">${t("牆面裝修")}</b>` +
@@ -95,10 +165,23 @@ const wallFinProps = {
           ]),
         )
       : "") +
-    hint(t("沿牆面放置：寬＝長度、深＝厚度；高度與離地決定立面範圍。")),
+    ledRow(it) +
+    row(
+      t("圓角 R（左上／右上）"),
+      numIn("aRTL", it.rTL, 'min="0" step="1" style="width:4.5em"') +
+        numIn("aRTR", it.rTR, 'min="0" step="1" style="width:4.5em"'),
+    ) +
+    row(
+      t("圓角 R（左下／右下）"),
+      numIn("aRBL", it.rBL, 'min="0" step="1" style="width:4.5em"') +
+        numIn("aRBR", it.rBR, 'min="0" step="1" style="width:4.5em"'),
+    ) +
+    hint(t("沿牆面放置：寬＝長度、深＝厚度；高度與離地決定立面範圍。圓角以正面看的左右為準，0＝直角。")),
   bind(it, api) {
     bindMat(api, it, "mat", WALL_CATS);
     bindSel(api, it, "aStyle", "style");
+    bindLed(api, it);
+    for (const k of ["TL", "TR", "BL", "BR"]) bindNum(api, it, "aR" + k, "r" + k, v => Math.max(0, v));
   },
 };
 const curtainProps = {
@@ -130,6 +213,7 @@ export const LEAF_LABELS = () => ({
   flat: t("平板門"),
   panel: t("線板門"),
   glass: t("玻璃門"),
+  glass2: t("鋁框玻璃門（中橫料）"),
   groove: t("溝縫門"),
   louver: t("百葉門"),
   accordion: t("風琴門"),
@@ -173,6 +257,7 @@ export function registerProps(EXT) {
   for (const k of FLOOR_TYPES) EXT.props[k] = floorProps;
   for (const k of CEIL_TYPES) EXT.props[k] = ceilProps;
   for (const k of WALLFIN_TYPES) EXT.props[k] = wallFinProps;
+  EXT.props.kitchenSink = sinkProps;
   for (const k of CURTAIN_TYPES) EXT.props[k] = curtainProps;
   EXT.propsAny.push(doorProps);
 }

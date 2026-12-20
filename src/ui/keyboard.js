@@ -89,6 +89,8 @@ export function init() {
     }
     const it = cur();
     if (!it) return;
+    // 3D 檢視（漫遊用 WASD／方向鍵移動鏡頭）：方向鍵、R、F 不要動到選取的物件
+    if (S.view === "3d" && (e.key.startsWith("Arrow") || /^[rRfF]$/.test(e.key))) return;
     if (e.key === "Delete" || e.key === "Backspace") {
       e.preventDefault();
       delSel();

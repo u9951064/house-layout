@@ -43,6 +43,7 @@ function bindCommon(it, api) {
   on("mCmh", v => (it.cmh = Math.max(0, +v || 0)));
   on("mKw", v => (it.kw = Math.max(0, +v || 0)));
   on("mStyle", v => (it.style = v));
+  on("mOrient", v => (v === "v" ? (it.orient = "v") : delete it.orient));
   on("mDia", v => {
     if (it.type === "downlight") {
       const cx = it.x + it.w / 2,
@@ -116,6 +117,17 @@ const switchProps = {
     const lights = state.items.filter(i => LIGHT_TYPES.has(i.type));
     return (
       `<b style="display:block;margin-top:10px">${t("開關")}</b>` +
+      row(
+        t("面板方向"),
+        sel(
+          "mOrient",
+          [
+            ["v", t("直式")],
+            ["h", t("橫式")],
+          ],
+          it.orient === "v" ? "v" : "h",
+        ),
+      ) +
       circuitRow(it) +
       noteRow(it) +
       `<b style="display:block;margin-top:10px">${t("連到燈具")}</b>` +
@@ -263,7 +275,9 @@ const hvacProps = {
     return (
       `<b style="display:block;margin-top:10px">${t("空調・全熱交換")}</b>` +
       (it.type === "ervUnit" ? row(t("風量 (m³/h)"), num("mCmh", val(it, "cmh"), 'min="0" step="10"')) : "") +
-      (it.type === "acIndoor" ? row(t("能力 (kW)"), num("mKw", val(it, "kw"), 'min="0" step="0.1"')) : "") +
+      (it.type === "acIndoor" || it.type === "acOutdoor"
+        ? row(t("能力 (kW)"), num("mKw", val(it, "kw"), 'min="0" step="0.1"'))
+        : "") +
       (it.type === "diffuser"
         ? row(
             t("樣式"),

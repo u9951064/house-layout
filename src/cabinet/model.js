@@ -5,6 +5,7 @@ import { DEFAULTS } from "../shapes/library.js";
 import { allMats, getMat } from "../materials/index.js";
 import { itemH } from "../ext/heights.js";
 import { CAB_DEFAULTS } from "./catalog.js";
+import { fitRadii, hasRadii, readRadii } from "../shapes/roundrect.js";
 
 export const CAB_TYPES = new Set([
   "cabBase",
@@ -49,6 +50,11 @@ export function ensureCab(it) {
   if (c.top) c.top.mat = resolveMat(c.top.mat, MAT_CATS.top);
   it.cab = c;
   return c;
+}
+/** 平面轉角圓角（正面朝 +y）：回傳 roundrect 半徑（v＝由正面往後量：bl/br＝前左／前右、tl/tr＝後左／後右）；沒有回傳 null */
+export function cabRadii(it) {
+  const r = readRadii(it.cab || {}, ["rBL", "rBR", "rFL", "rFR"]);
+  return hasRadii(r) ? fitRadii(r, it.w, it.d) : null;
 }
 export function cfg(it) {
   return { ...CAB_DEFAULTS, ...ensureCab(it) };

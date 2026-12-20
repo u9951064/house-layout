@@ -12,6 +12,7 @@ export const BATH_CATALOG = {
     { type: "wallBasin", name: t("壁掛面盆"), w: 60, d: 45, h: 85 },
     { type: "showerBox", name: t("淋浴間（玻璃）"), w: 90, d: 90, h: 200 },
     { type: "washer", name: t("洗衣機"), w: 60, d: 60, h: 90 },
+    { type: "washerFront", name: t("滾筒洗衣機"), w: 60, d: 65, h: 85 },
     { type: "laundrySink", name: t("洗衣槽"), w: 60, d: 50, h: 85 },
     { type: "waterHeater", name: t("熱水器"), w: 40, d: 25, h: 60, elev: 140 },
     { type: "dryingRack", name: t("曬衣架（天花）"), w: 150, d: 40, h: 5, elev: 210 },
@@ -43,6 +44,14 @@ export const BATH_DRAW = {
     R(g, 0, 0, w, d, "s", 3);
     C(g, w / 2, d * 0.55, Math.min(w, d) * 0.32, "t");
     L(g, 4, d * 0.15, w - 4, d * 0.15, "t");
+  },
+  // 滾筒洗衣機：正面（+y）圓形滾筒門，平面以門扇弧線表示開門範圍
+  washerFront(g, w, d) {
+    R(g, 0, 0, w, d, "s", 3);
+    L(g, 3, d * 0.18, w - 3, d * 0.18, "t");
+    R(g, w * 0.15, d - 4, w * 0.7, 4, "t", 2);
+    const r = w * 0.32;
+    PATH(g, `M${w / 2 - r} ${d} A${r} ${r} 0 0 0 ${w / 2 + r} ${d}`, "d");
   },
   laundrySink(g, w, d) {
     R(g, 0, 0, w, d, "s", 2);
@@ -133,6 +142,26 @@ export const BATH_BUILD3D = {
       h = itemH(it);
     box(THREE, g, 0, 0, 0, w, h, d, M.white);
     cyl(THREE, g, w / 2, h, d * 0.55, w * 0.32, d * 0.32, 0.6, M.dark);
+    return g;
+  },
+  washerFront(it, ctx) {
+    const { THREE } = ctx,
+      g = new THREE.Group(),
+      M = mats(THREE),
+      w = it.w,
+      d = it.d,
+      h = itemH(it),
+      r = Math.min(w, h) * 0.3,
+      cy = h * 0.45;
+    box(THREE, g, 0, 0, 0, w, h, d, M.white);
+    box(THREE, g, 2, h - 12, d, w - 4, 10, 0.4, M.dark);
+    // 滾筒門：外框環＋深色玻璃，朝正面（+z）
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 2.2, 12, 40), M.metal);
+    ring.position.set(w / 2, cy, d + 1.2);
+    g.add(ring);
+    const glass = new THREE.Mesh(new THREE.CircleGeometry(r, 40), M.dark);
+    glass.position.set(w / 2, cy, d + 0.6);
+    g.add(glass);
     return g;
   },
   laundrySink(it, ctx) {

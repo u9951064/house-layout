@@ -16,6 +16,7 @@ import {
   wallFaceMat,
 } from "./helpers.js";
 import { DEFAULTS } from "../shapes/library.js";
+import { area as rrArea, fitRadii, readRadii } from "../shapes/roundrect.js";
 
 const r2 = v => Math.round(v * 100) / 100;
 const nameOf = it => it.label || (DEFAULTS[it.type] || {}).name || it.type;
@@ -94,7 +95,10 @@ export function archRows() {
       note: t("扣除門洞"),
     });
   const fin = new Map();
-  for (const it of items.filter(i => WALLFIN_TYPES.includes(i.type))) add(fin, itemMat(it), (it.w * itemH(it)) / 1e4);
+  for (const it of items.filter(i => WALLFIN_TYPES.includes(i.type))) {
+    const h = itemH(it);
+    add(fin, itemMat(it), rrArea(fitRadii(readRadii(it), it.w, h), it.w, h) / 1e4);
+  }
   rows.push(...byMat(t("牆面裝修"), fin, "m²", ""));
 
   // 天花

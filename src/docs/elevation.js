@@ -6,6 +6,7 @@ import { DEFAULTS } from "../shapes/library.js";
 import { EXT } from "../ext/registry.js";
 import { itemElev, itemH, spec } from "../ext/heights.js";
 import { layerOf } from "../ext/plans.js";
+import { WALLFIN_TYPES } from "../arch/helpers.js";
 import { getMat, svgPattern } from "../materials/index.js";
 import { endWalls, faceInfo, faceKey, opRange, project } from "./walls.js";
 
@@ -133,7 +134,11 @@ export function itemsInFront(F, depth = 70) {
     const mirror = lx.x * F.r.x + lx.y * F.r.y < 0 !== !!it.flip;
     out.push({ it, smin, smax, dmin, dmax, fn, mirror });
   }
-  return out.sort((p, q) => q.dmin - p.dmin);
+  // 牆面造型（造型牆板、文化石、壁紙、腰板、鏡面牆）貼在牆上，永遠先畫在最底層，
+  // 避免把前方的電視櫃、電視、層板蓋掉；其餘依離牆距離排序
+  const fin = x => (WALLFIN_TYPES.includes(x.it.type) ? 1 : 0);
+  // 牆面造型之間：越貼牆的越先畫（例如木作牆板在下、鏡子在上）
+  return out.sort((p, q) => fin(q) - fin(p) || (fin(p) ? p.dmin - q.dmin : q.dmin - p.dmin));
 }
 
 /**
@@ -387,7 +392,8 @@ function drawOpening(g, p, fs, root) {
     hx = hingeA ? s1 : s2,
     ox = hingeA ? s2 : s1,
     lf = 2;
-  el("rect", { x: s1 + lf, y: y + lf, width: w - 2 * lf, height: h - lf, class: "ev-leaf" }, og);
+  const leafEl = el("rect", { x: s1 + lf, y: y + lf, width: w - 2 * lf, height: h - lf, class: "ev-leaf" }, og);
+  if (o.leafMat) leafEl.setAttribute("style", `fill:${getMat(o.leafMat).color}`);
   const ls = o.leafStyle || "flat";
   if (ls === "panel") {
     const pw = w - 2 * lf - 16,
@@ -396,6 +402,19 @@ function drawOpening(g, p, fs, root) {
     el("rect", { x: s1 + lf + 8, y: y + 20 + ph, width: pw, height: ph, class: "ev-thin" }, og);
   } else if (ls === "glass") {
     el("rect", { x: s1 + lf + 10, y: y + 12, width: w - 2 * lf - 20, height: h * 0.6, class: "ev-glass" }, og);
+  } else if (ls === "glass2") {
+    const f = 5,
+      mid = -h * 0.47;
+    el(
+      "rect",
+      { x: s1 + lf + f, y: y + lf + f, width: w - 2 * lf - 2 * f, height: mid - 4 - (y + lf + f), class: "ev-glass" },
+      og,
+    );
+    el(
+      "rect",
+      { x: s1 + lf + f, y: mid + 4, width: w - 2 * lf - 2 * f, height: -10 - (mid + 4), class: "ev-glass" },
+      og,
+    );
   } else if (ls === "groove") {
     for (let yy = y + 20; yy < -10; yy += 20)
       el("line", { x1: s1 + lf, y1: yy, x2: s2 - lf, y2: yy, class: "ev-thin" }, og);

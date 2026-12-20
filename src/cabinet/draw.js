@@ -3,7 +3,8 @@ import { t } from "../core/i18n.js";
 import { el } from "../core/dom.js";
 import { getMat } from "../materials/index.js";
 import { itemElev } from "../ext/heights.js";
-import { cabFronts, cabHandles, cabLayout, cabParts, cfg } from "./model.js";
+import { cabFronts, cabHandles, cabLayout, cabParts, cabRadii, cfg } from "./model.js";
+import { svgPath } from "../shapes/roundrect.js";
 
 const STROKE = "#1f2328";
 const st = (w = 1, extra = {}) => ({
@@ -42,10 +43,16 @@ export function drawPlan(g, w, d, it) {
     { c, cd, ov, xs } = L;
   const upper = it.type === "cabWall" || itemElev(it) >= 120;
   const cls = upper ? "d" : "s";
+  const rr = cabRadii(it);
+  const outer = () =>
+    rr
+      ? el("path", { d: svgPath(rr, w, d, 0, d), class: cls }, g)
+      : el("rect", { x: 0, y: 0, width: w, height: d, class: cls }, g);
   if (c.top && L.topT > 0) {
-    el("rect", { x: 0, y: 0, width: w, height: d, class: cls }, g);
-    el("rect", { x: L.x0, y: 0, width: L.W, height: cd + L.front, class: (upper ? "d" : "t") + " cab-detail" }, g);
-  } else el("rect", { x: 0, y: 0, width: w, height: d, class: cls }, g);
+    outer();
+    if (!rr)
+      el("rect", { x: L.x0, y: 0, width: L.W, height: cd + L.front, class: (upper ? "d" : "t") + " cab-detail" }, g);
+  } else outer();
   for (let i = 1; i < xs.length - 1; i++) el("line", { x1: xs[i], y1: 0, x2: xs[i], y2: cd, class: "t cab-detail" }, g);
   el("line", { x1: L.x0, y1: cd, x2: L.x0 + L.W, y2: cd, class: "t cab-detail" }, g);
   if (upper) {
@@ -82,6 +89,10 @@ export function drawPlan(g, w, d, it) {
         g,
       );
     }
+  }
+  if (c.lightStrip) {
+    const ly = (c.lightPos || "top") === "toe" ? Math.max(1, cd - (+c.toeSet || 0) - L.T - 2.5) : cd - 3;
+    el("line", { x1: L.x0 + L.T, y1: ly, x2: L.x0 + L.W - L.T, y2: ly, ...LED_STROKE, class: "cab-detail" }, g);
   }
   for (const o of drawers.filter((x, i, a) => a.findIndex(y => y.sec === x.sec) === i)) {
     const m = (o.x1 + o.x2) / 2;
@@ -249,7 +260,15 @@ export function drawElev(g, it, ctx = {}) {
     const fs = ctx.fs || 4;
     text(g, it.w / 2, Y(h) - fs * 0.6, getMat(c.doorMat).name, fs * 0.8, { fill: "#4b5563" });
   }
+  // LED 燈條（黃色點鏈線）
+  if (c.lightStrip) {
+    const pos = c.lightPos || "top",
+      ly = pos === "bottom" ? -0.8 : pos === "toe" ? Math.max(0, toe) - 0.8 : L.yt - 0.6;
+    line(g, x0 + T, Y(ly), x0 + W - T, Y(ly), LED_STROKE);
+  }
 }
+/** LED 燈條的圖面線型（與設計圖例「LED 燈條」一致：點鏈線） */
+export const LED_STROKE = { stroke: "#f59e0b", "stroke-width": 1.2, "stroke-dasharray": "6 2 1 2" };
 
 // ───────── 側剖面（A-A，橫軸 z：背 0 → 正面 d；縱軸 y）─────────
 export function drawSection(g, it, ctx = {}) {

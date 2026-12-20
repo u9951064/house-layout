@@ -293,6 +293,21 @@ export function leafGeometry(ctx, g, w, h, th, style, leafMat) {
     K.boxAt(g, f, f + 10, th / 2 - 0.4, w - 2 * f, h - 2 * f - 10, 0.8, M.glassFrosted);
     return;
   }
+  if (style === "glass2") {
+    // 鋁框玻璃門：細框＋把手高度的中橫料，上下兩片清玻璃
+    const f = 5,
+      bot = 10,
+      mid = h * 0.47,
+      mh = 8;
+    K.boxAt(g, 0, 0, 0, f, h, th, leafMat);
+    K.boxAt(g, w - f, 0, 0, f, h, th, leafMat);
+    K.boxAt(g, 0, 0, 0, w, bot, th, leafMat);
+    K.boxAt(g, 0, h - f, 0, w, f, th, leafMat);
+    K.boxAt(g, 0, mid - mh / 2, 0, w, mh, th, leafMat);
+    K.boxAt(g, f, bot, th / 2 - 0.4, w - 2 * f, mid - mh / 2 - bot, 0.8, M.glassClear);
+    K.boxAt(g, f, mid + mh / 2, th / 2 - 0.4, w - 2 * f, h - f - mid - mh / 2, 0.8, M.glassClear);
+    return;
+  }
   if (style === "louver") {
     const f = 8;
     K.boxAt(g, 0, 0, 0, f, h, th, leafMat);
@@ -315,8 +330,9 @@ export function leafGeometry(ctx, g, w, h, th, style, leafMat) {
     ])
       for (const z of [-0.6, th]) K.boxAt(g, w * 0.15, y, z, w * 0.7, hh, 0.6, leafMat);
   } else if (style === "groove") {
-    for (let x = w / 4; x < w - 1; x += w / 4)
-      for (const z of [-0.2, th - 0.1]) K.boxAt(g, x - 0.4, 2, z, 0.8, h - 4, 0.3, M.groove);
+    // 橫向溝縫（與立面一致：分成 5 段）
+    for (let k = 1; k < 5; k++)
+      for (const z of [-0.2, th - 0.1]) K.boxAt(g, 2, (h * k) / 5 - 0.4, z, w - 4, 0.8, 0.3, M.groove);
   }
 }
 
